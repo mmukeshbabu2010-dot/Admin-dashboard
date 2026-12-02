@@ -10,9 +10,11 @@ Open `index.html` and it runs. Change `js/config.js` and it becomes yours.
 
 ## What's inside
 
-- **Overview** — revenue, orders, users and open tickets, a six-month revenue chart, status breakdown and recent orders
-- **CRUD tables** — search, sort, paginate, create, edit and delete records
-- **Login screen** — demo bypass or a real token login against your API
+- **Overview** — revenue (paid orders only), orders, users and open tickets, a six-month revenue chart, status breakdown and recent orders
+- **Analytics** — top posts and products, category breakdowns, engagement and sales summaries computed from your live data
+- **CRUD tables** — search, sort (mouse or keyboard), paginate, create, edit and delete records
+- **Site & portfolio editor** — change brand name, tagline, logo text, accent, currency and live-site details from Settings; saved to this browser (and synced to your API in live mode)
+- **Login screen** — demo bypass or a real token login against your API (or no login at all with `auth.type: "none"`)
 - **Settings screen** — connection summary, API token, connection test, demo reset
 - **Light, precise interface** — hairline borders, restrained accent, real SVG icons, responsive down to phone width
 - **Demo mode** — works with sample data before you have a backend
@@ -110,7 +112,7 @@ window.ADMIN_CONFIG = {
 1. Set `settings.demoMode` to `false`.
 2. Set `api.baseUrl` to your server.
 3. Adjust `api.endpoints` if your routes differ.
-4. Pick your `api.auth.type` and, for live mode, paste a token in **Settings** or sign in through the login endpoint.
+4. Pick your `api.auth.type` — `bearer` or `apikey` for token login, or `"none"` to skip the login screen entirely. In live mode paste a token in **Settings** or sign in through the login endpoint.
 5. Edit `resources` so each section matches your data.
 
 ### What your API should return
@@ -123,6 +125,7 @@ window.ADMIN_CONFIG = {
 | Update | `PATCH /{resource}/{id}` | The updated object (switch to `PUT` in `methods.update` if needed) |
 | Delete | `DELETE /{resource}/{id}` | Anything, as long as the status is 2xx |
 | Login | `POST /auth/login` | `{ "token": "..." }` or `{ "access_token": "..." }` |
+| Site settings | `PATCH /site/settings` | Anything 2xx — saves the Site & portfolio form (also kept in `localStorage`, so this call is optional) |
 
 If your API wraps errors, `message`, `error` or `detail` are shown in the toast.
 
@@ -167,7 +170,7 @@ A section looks like this:
 
 ### Icon names
 
-Use one of: `overview`, `users`, `orders`, `products`, `tickets`, `settings`, `inbox`, `box`, `chart`, `folder`, `file`, `star`, `dot`. Unknown names fall back to `dot`.
+Use one of: `overview`, `users`, `orders`, `posts`, `products`, `portfolio`, `tickets`, `settings`, `inbox`, `box`, `chart`, `folder`, `file`, `star`, `dot`. Unknown names fall back to `dot`.
 
 ### Example: a portfolio section
 

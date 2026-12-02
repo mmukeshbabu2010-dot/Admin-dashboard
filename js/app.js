@@ -39,7 +39,9 @@
     overview: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     users: '<circle cx="9" cy="8" r="3"/><path d="M3.5 19c.5-2.8 2.8-4.4 5.5-4.4s5 1.6 5.5 4.4"/><path d="M16 5.2a3 3 0 0 1 0 5.6"/><path d="M17.6 14.9c1.6.5 2.8 1.8 3.1 3.5"/>',
     orders: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+    posts: '<path d="M6 3h9l4 4v14H6V3Z"/><path d="M14 3v4h4M9 11h7M9 15h7M9 18h4"/>',
     products: '<path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>',
+    portfolio: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>',
     tickets: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9.5h7M7 13.5h10M7 17h5"/>',
     settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
     inbox: '<path d="M4 13h4l1.5 3h5L16 13h4"/><path d="M5.5 5.5h13L20 13v6H4v-6l1.5-7.5Z"/>',
@@ -93,10 +95,32 @@
     page: 1,
     perPage: Number(SETTINGS.perPage) || 8,
     cache: {},
-    authed: SETTINGS.demoMode ? true : !!Api.token()
+    errors: {},
+    totals: {},
+    authed: !Api.authRequired() || !!Api.token()
   };
 
+  let modalTrigger = null;
+
   const resByName = (name) => CONFIG.resources.find((resource) => resource.name === name);
+
+  /* Site overrides saved from the dashboard (Settings → Site & portfolio). */
+  const DEFAULTS = JSON.parse(JSON.stringify({ brand: CONFIG.brand, theme: CONFIG.theme, settings: SETTINGS }));
+
+  function applySiteOverrides() {
+    const base = SETTINGS.site || {};
+    if (base.liveUrl !== undefined && !SETTINGS.liveUrl) SETTINGS.liveUrl = base.liveUrl;
+    if (base.blogEnabled !== undefined && SETTINGS.blogEnabled === undefined) SETTINGS.blogEnabled = base.blogEnabled;
+    const overrides = Api.getSite ? Api.getSite() : null;
+    if (!overrides) return;
+    if (overrides.name) BRAND.name = overrides.name;
+    if (overrides.tagline) BRAND.tagline = overrides.tagline;
+    if (overrides.logoText) BRAND.logoText = overrides.logoText;
+    if (overrides.accent) CONFIG.theme.accent = overrides.accent;
+    if (overrides.currency) SETTINGS.currency = overrides.currency;
+    if (overrides.liveUrl !== undefined) SETTINGS.liveUrl = overrides.liveUrl;
+    if (overrides.blogEnabled !== undefined) SETTINGS.blogEnabled = overrides.blogEnabled;
+  }
 
   const TONES = {
     paid: "ok", active: "ok", resolved: "ok", delivered: "ok", complete: "ok", published: "ok",
@@ -115,6 +139,7 @@
 
   function pageTitle() {
     if (state.view === "overview") return "Overview";
+    if (state.view === "analytics") return "Analytics";
     if (state.view === "settings") return "Settings";
     const resource = resByName(state.resource);
     return resource ? resource.label : "";
@@ -122,12 +147,14 @@
 
   function pageSubtitle() {
     if (state.view === "overview") return rangeLabel();
-    if (state.view === "settings") return "Connection and data";
+    if (state.view === "analytics") return "Posts, products and sales";
+    if (state.view === "settings") return "Connection, site and data";
     const resource = resByName(state.resource);
     if (!resource) return "";
     const rows = state.cache[resource.name];
     if (rows === undefined) return "Loading…";
-    return rows.length + (rows.length === 1 ? " record" : " records");
+    const total = state.totals[resource.name] != null ? state.totals[resource.name] : rows.length;
+    return total + (total === 1 ? " record" : " records");
   }
 
   function updateSub() {
@@ -173,6 +200,7 @@
       + '<span class="brand-text"><b>' + esc(BRAND.name || "Admin") + "</b><small>" + (demo ? "Demo workspace" : "Live workspace") + "</small></span></div>"
       + '<nav class="nav">'
       + '<a href="#" class="nav-item' + (active === "overview" ? " active" : "") + '" data-act="nav" data-view="overview"><span class="nav-icon">' + icon("overview", 17) + "</span>Overview</a>"
+      + '<a href="#" class="nav-item' + (active === "analytics" ? " active" : "") + '" data-act="nav" data-view="analytics"><span class="nav-icon">' + icon("chart", 17) + "</span>Analytics</a>"
       + '<p class="nav-label">Manage</p>' + nav
       + '<p class="nav-label">System</p>'
       + '<a href="#" class="nav-item' + (active === "settings" ? " active" : "") + '" data-act="nav" data-view="settings"><span class="nav-icon">' + icon("settings", 17) + "</span>Settings</a>"
@@ -189,6 +217,7 @@
 
   function viewBody() {
     if (state.view === "overview") return overviewHtml();
+    if (state.view === "analytics") return analyticsHtml();
     if (state.view === "settings") return settingsHtml();
     const resource = resByName(state.resource);
     return resource ? resourceHtml(resource) : "";
@@ -197,6 +226,10 @@
   /* ---------- overview ---------- */
   function overviewHtml() {
     const orders = state.cache.orders;
+    if (state.errors.orders) {
+      return '<section class="panel"><div class="panel-head"><h2>Overview</h2></div><div class="panel-body">'
+        + errorState(state.errors.orders, "orders") + "</div></section>";
+    }
     if (!orders) {
       const skeleton = '<div class="metric"><div class="skel" style="height:11px;width:55%"></div><div class="skel" style="height:22px;width:40%;margin-top:10px"></div></div>';
       return '<div class="metrics">' + skeleton + skeleton + skeleton + skeleton + "</div>"
@@ -205,14 +238,14 @@
     }
     const users = state.cache.users || [];
     const tickets = state.cache.tickets || [];
-    const paid = orders.filter((order) => order.status !== "refunded");
-    const revenue = paid.reduce((sum, order) => sum + (Number(order.amount) || 0), 0);
+    const revenue = orders.filter((order) => order.status === "paid")
+      .reduce((sum, order) => sum + (Number(order.amount) || 0), 0);
     const activeUsers = users.filter((user) => String(user.status).toLowerCase() === "active").length;
     const openTickets = tickets.filter((ticket) => String(ticket.status).toLowerCase() === "open").length;
 
     return '<div class="metrics">'
       + metric("Revenue", esc(fmtMoney(revenue)), "Paid orders")
-      + metric("Orders", esc(fmtNum(orders.length)), rangeLabel())
+      + metric("Orders", esc(fmtNum(orders.length)), "All time")
       + metric("Active users", esc(fmtNum(activeUsers)), users.length + " total")
       + metric("Open tickets", esc(fmtNum(openTickets)), tickets.length + " total")
       + "</div>"
@@ -247,7 +280,7 @@
     points.forEach((point) => { index[point.key] = point; });
     orders.forEach((order) => {
       const key = String(order.date || "").slice(0, 7);
-      if (index[key] && order.status !== "refunded") index[key].value += Number(order.amount) || 0;
+      if (index[key] && order.status === "paid") index[key].value += Number(order.amount) || 0;
     });
     return points;
   }
@@ -307,16 +340,121 @@
       + "</tbody></table></div>";
   }
 
+  /* ---------- analytics ---------- */
+  function groupSum(rows, keyField, valueField) {
+    const groups = {};
+    rows.forEach((row) => {
+      const key = row[keyField] || "other";
+      groups[key] = (groups[key] || 0) + (Number(row[valueField]) || 0);
+    });
+    return Object.keys(groups)
+      .map((label) => ({ label: label, value: groups[label] }))
+      .sort((a, b) => b.value - a.value);
+  }
+
+  function barsHtml(entries, display) {
+    if (!entries.length) return '<p class="muted">No data yet.</p>';
+    const max = Math.max.apply(null, entries.map((entry) => entry.value).concat([1]));
+    return entries.map((entry) => {
+      const pct = (entry.value / max) * 100;
+      return '<div style="margin-bottom:14px">'
+        + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">'
+        + '<span style="font-size:13px">' + esc(entry.label) + "</span>"
+        + '<span class="muted" style="font-size:12px">' + esc(display(entry.value)) + "</span></div>"
+        + '<div style="height:6px;background:#f1f2f5;border-radius:99px;overflow:hidden">'
+        + '<div style="height:100%;width:' + pct.toFixed(1) + '%;background:var(--accent);border-radius:99px"></div>'
+        + "</div></div>";
+    }).join("");
+  }
+
+  function rankList(items) {
+    if (!items.length) return '<p class="muted">No data yet.</p>';
+    return '<ul class="rank-list">' + items.map((item, i) => (
+      '<li><span class="rank">' + (i + 1) + "</span>"
+      + '<span class="rank-main"><b>' + esc(item.title) + "</b><small>" + esc(item.sub) + "</small></span>"
+      + '<span class="rank-value">' + esc(item.value) + "</span></li>"
+    )).join("") + "</ul>";
+  }
+
+  function analyticsHtml() {
+    const posts = state.cache.posts;
+    const products = state.cache.products;
+    if (posts === undefined || products === undefined) {
+      const skeleton = '<div class="metric"><div class="skel" style="height:11px;width:55%"></div><div class="skel" style="height:22px;width:40%;margin-top:10px"></div></div>';
+      return '<div class="metrics">' + skeleton + skeleton + skeleton + skeleton + "</div>";
+    }
+    const orders = state.cache.orders || [];
+    const totalViews = posts.reduce((sum, post) => sum + (Number(post.views) || 0), 0);
+    const published = posts.filter((post) => ["published", "featured"].indexOf(String(post.status).toLowerCase()) >= 0).length;
+    const revenue = products.reduce((sum, product) => sum + (Number(product.revenue) || 0), 0);
+    const units = products.reduce((sum, product) => sum + (Number(product.unitsSold) || 0), 0);
+    const paidOrders = orders.filter((order) => order.status === "paid");
+    const paidRevenue = paidOrders.reduce((sum, order) => sum + (Number(order.amount) || 0), 0);
+
+    const topPosts = posts.slice()
+      .sort((a, b) => (Number(b.views) || 0) - (Number(a.views) || 0))
+      .slice(0, 5)
+      .map((post) => ({ title: post.title, sub: post.category + " · " + post.status, value: fmtNum(post.views) + " views" }));
+
+    const topProducts = products.slice()
+      .sort((a, b) => (Number(b.revenue) || 0) - (Number(a.revenue) || 0))
+      .slice(0, 5)
+      .map((product) => ({ title: product.name, sub: product.sku + " · " + product.category, value: fmtMoneyShort(product.revenue) }));
+
+    const postCats = groupSum(posts, "category", "views");
+    const salesCats = groupSum(products, "category", "revenue");
+    const avgViews = posts.length ? Math.round(totalViews / posts.length) : 0;
+    const topPostCat = postCats.length ? postCats[0].label : "—";
+    const topSalesCat = salesCats.length ? salesCats[0].label : "—";
+
+    return '<div class="metrics">'
+      + metric("Post views", esc(fmtNum(totalViews)), avgViews + " avg per post")
+      + metric("Published posts", esc(fmtNum(published)), posts.length + " total")
+      + metric("Product revenue", esc(fmtMoney(revenue)), "Lifetime")
+      + metric("Units sold", esc(fmtNum(units)), paidOrders.length + " paid orders")
+      + "</div>"
+      + '<div class="split">'
+      + '<section class="panel"><div class="panel-head"><h2>Top posts</h2><span class="muted">By views</span></div>'
+      + '<div class="panel-body">' + rankList(topPosts) + "</div></section>"
+      + '<section class="panel"><div class="panel-head"><h2>Top products</h2><span class="muted">By revenue</span></div>'
+      + '<div class="panel-body">' + rankList(topProducts) + "</div></section>"
+      + "</div>"
+      + '<div class="split">'
+      + '<section class="panel"><div class="panel-head"><h2>Posts by category</h2><span class="muted">Views</span></div>'
+      + '<div class="panel-body">' + barsHtml(postCats, (value) => fmtNum(value) + " views") + "</div></section>"
+      + '<section class="panel"><div class="panel-head"><h2>Sales by category</h2><span class="muted">Revenue</span></div>'
+      + '<div class="panel-body">' + barsHtml(salesCats, (value) => fmtMoneyShort(value)) + "</div></section>"
+      + "</div>"
+      + '<section class="panel" style="margin-top:16px"><div class="panel-head"><h2>Engagement &amp; sales summary</h2></div>'
+      + '<div class="panel-body"><dl class="defs">'
+      + '<div><dt>Views across all posts</dt><dd>' + esc(fmtNum(totalViews)) + "</dd></div>"
+      + '<div><dt>Average views per post</dt><dd>' + esc(fmtNum(avgViews)) + "</dd></div>"
+      + '<div><dt>Top post category</dt><dd>' + esc(topPostCat) + "</dd></div>"
+      + '<div><dt>Top sales category</dt><dd>' + esc(topSalesCat) + "</dd></div>"
+      + '<div><dt>Paid order revenue (6-month window)</dt><dd>' + esc(fmtMoney(paidRevenue)) + "</dd></div>"
+      + '<div><dt>Product revenue (lifetime)</dt><dd>' + esc(fmtMoney(revenue)) + "</dd></div>"
+      + "</dl></div></section>";
+  }
+
   /* ---------- resource list ---------- */
   function resourceHtml(resource) {
     const loaded = state.cache[resource.name] !== undefined;
+    const error = state.errors[resource.name];
     const singular = resource.singular || resource.label.replace(/s$/, "");
     return '<div class="toolbar">'
       + '<div class="search">' + icon("search", 16)
       + '<input id="search" placeholder="Search ' + esc(resource.label.toLowerCase()) + '…" value="' + esc(state.q) + '" autocomplete="off"></div>'
       + '<button class="btn primary" data-act="new">' + icon("plus", 15) + "New " + esc(singular) + "</button>"
       + "</div>"
-      + '<div id="table-area">' + (loaded ? tableHtml(resource) : skeletonTable()) + "</div>";
+      + '<div id="table-area">' + (error ? errorState(error, resource.name) : loaded ? tableHtml(resource) : skeletonTable()) + "</div>";
+  }
+
+  function errorState(message, name) {
+    return '<div class="error-state" role="alert">'
+      + '<strong>Could not load ' + esc(name) + "</strong>"
+      + "<p>" + esc(message) + "</p>"
+      + '<button class="btn" data-act="retry" data-res="' + esc(name) + '">Try again</button>'
+      + "</div>";
   }
 
   function filteredRows(resource) {
@@ -357,7 +495,9 @@
 
   function tableHtml(resource) {
     const all = sortedRows(resource);
-    const total = all.length;
+    const loadedTotal = all.length;
+    const serverTotal = Number(state.totals[resource.name]);
+    const total = isFinite(serverTotal) && serverTotal >= loadedTotal ? serverTotal : loadedTotal;
     const perPage = state.perPage;
     const pages = Math.max(1, Math.ceil(total / perPage));
     if (state.page > pages) state.page = pages;
@@ -369,9 +509,10 @@
 
     const head = columns.map((field) => {
       const active = currentSort.key === field.key;
-      return '<th data-act="sort" data-key="' + esc(field.key) + '">' + esc(field.label)
+      const ariaSort = active ? (currentSort.dir === "desc" ? "descending" : "ascending") : "none";
+      return '<th scope="col" data-act="sort" data-key="' + esc(field.key) + '" role="button" tabindex="0" aria-sort="' + ariaSort + '">' + esc(field.label)
         + (active ? icon(currentSort.dir === "desc" ? "down" : "up", 12) : "") + "</th>";
-    }).join("") + '<th class="static" style="text-align:right">Actions</th>';
+    }).join("") + '<th class="static" scope="col" style="text-align:right">Actions</th>';
 
     let body;
     if (rows.length) {
@@ -408,7 +549,9 @@
     const area = $("#table-area");
     const resource = resByName(state.resource);
     if (!area || !resource) return;
-    area.innerHTML = state.cache[resource.name] !== undefined ? tableHtml(resource) : skeletonTable();
+    const error = state.errors[resource.name];
+    area.innerHTML = error ? errorState(error, resource.name)
+      : state.cache[resource.name] !== undefined ? tableHtml(resource) : skeletonTable();
   }
 
   /* ---------- settings ---------- */
@@ -437,6 +580,27 @@
       + '<div class="panel-actions"><button class="btn primary" data-act="save-token">Save token</button>'
       + '<button class="btn" data-act="clear-token">Clear</button></div>'
       + "</div></section></div>"
+      + '<section class="panel" style="margin-top:16px"><div class="panel-head"><h2>Site &amp; portfolio</h2></div><div class="panel-body">'
+      + '<p class="hint" style="margin:0 0 14px">Brand, accent and explorer details. Saved to this browser, and synced to your API when <code>demoMode</code> is off.</p>'
+      + '<form data-form="site"><div class="form-grid">'
+      + '<div class="field"><label class="field-label" for="site-name">Brand name</label>'
+      + '<input id="site-name" name="name" value="' + esc(BRAND.name) + '" required></div>'
+      + '<div class="field"><label class="field-label" for="site-tagline">Tagline</label>'
+      + '<input id="site-tagline" name="tagline" value="' + esc(BRAND.tagline) + '"></div>'
+      + '<div class="field"><label class="field-label" for="site-logo">Logo text</label>'
+      + '<input id="site-logo" name="logoText" maxlength="2" value="' + esc(BRAND.logoText) + '"></div>'
+      + '<div class="field"><label class="field-label" for="site-accent">Accent colour</label>'
+      + '<input id="site-accent" name="accent" type="color" value="' + esc((CONFIG.theme && CONFIG.theme.accent) || "#3b5bdb") + '"></div>'
+      + '<div class="field"><label class="field-label" for="site-currency">Currency</label>'
+      + '<input id="site-currency" name="currency" maxlength="4" value="' + esc(SETTINGS.currency) + '"></div>'
+      + '<div class="field"><label class="field-label" for="site-url">Live site URL</label>'
+      + '<input id="site-url" name="liveUrl" type="url" placeholder="https://your-site.com" value="' + esc(SETTINGS.liveUrl || "") + '"></div>'
+      + '<div class="field wide"><label class="check"><input type="checkbox" name="blogEnabled"'
+      + (SETTINGS.blogEnabled === false ? "" : " checked") + ">Show blog / explorer on the live site</label></div>"
+      + "</div>"
+      + '<div class="panel-actions"><button class="btn primary" type="submit">Save site settings</button>'
+      + '<button class="btn" type="button" data-act="reset-site">Reset to defaults</button></div>'
+      + "</form></div></section>"
       + '<section class="panel" style="margin-top:16px"><div class="panel-head"><h2>Demo data</h2></div><div class="panel-body">'
       + '<p class="hint" style="margin:0 0 12px">Demo edits stay in this browser. Reset brings back the original records.</p>'
       + '<button class="btn" data-act="reset">Reset demo data</button></div></section>';
@@ -458,7 +622,18 @@
   }
 
   function closeModal() {
-    $$(".overlay").forEach((overlay) => overlay.remove());
+    const overlays = $$(".overlay");
+    if (!overlays.length) return;
+    overlays.forEach((overlay) => overlay.remove());
+    if (modalTrigger && document.contains(modalTrigger)) modalTrigger.focus();
+    modalTrigger = null;
+  }
+
+  function focusFirstIn(overlay) {
+    if (!overlay) return;
+    const target = overlay.querySelector("input:not([type=hidden]), select, textarea")
+      || overlay.querySelector("button");
+    if (target) target.focus();
   }
 
   /* ---------- forms & modal ---------- */
@@ -474,13 +649,16 @@
         + '<option value="">Select…</option>' + options + "</select>";
     } else if (field.type === "boolean") {
       return '<div class="field wide"><label class="check"><input type="checkbox" name="' + esc(field.key) + '"' + (value ? " checked" : "") + ">" + esc(field.label) + "</label></div>";
+    } else if (field.type === "textarea") {
+      control = '<textarea id="' + id + '" name="' + esc(field.key) + '"' + (field.required ? " required" : "") + ">"
+        + esc(value == null ? "" : value) + "</textarea>";
     } else {
       const type = field.type === "number" ? "number" : field.type === "date" ? "date" : field.type === "email" ? "email" : "text";
       const step = field.step ? ' step="' + esc(field.step) + '"' : "";
       control = '<input id="' + id + '" name="' + esc(field.key) + '" type="' + type + '" value="' + esc(value == null ? "" : value) + '"'
         + step + (field.required ? " required" : "") + ">";
     }
-    const wide = field.wide || field.type === "email" ? ' class="field wide"' : ' class="field"';
+    const wide = field.wide || field.type === "email" || field.type === "textarea" ? ' class="field wide"' : ' class="field"';
     return "<div" + wide + ">" + label + control + "</div>";
   }
 
@@ -489,6 +667,7 @@
     const fields = resource.fields.filter((field) => !field.hideInForm && !field.readOnly);
     const values = row || {};
     const title = (editing ? "Edit " : "New ") + (resource.singular || resource.label);
+    modalTrigger = document.activeElement;
     const modal = '<div class="overlay" data-overlay>'
       + '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">'
       + '<div class="modal-head"><h2 class="modal-title" id="modal-title">' + esc(title) + "</h2>"
@@ -499,14 +678,13 @@
       + '<button type="submit" class="btn primary">' + (editing ? "Save changes" : "Create " + esc(resource.singular || "record")) + "</button></div>"
       + "</form></div></div>";
     document.body.insertAdjacentHTML("beforeend", modal);
-    const overlay = $("[data-overlay]");
-    const first = overlay && overlay.querySelector("input,select,textarea");
-    if (first) first.focus();
+    focusFirstIn($("[data-overlay]"));
   }
 
   function confirmDelete(resource, row) {
     const id = row[resource.idField];
     const label = row.name || row.subject || row.customer || id;
+    modalTrigger = document.activeElement;
     const modal = '<div class="overlay" data-overlay>'
       + '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" style="max-width:420px">'
       + '<div class="modal-head"><h2 class="modal-title" id="modal-title">Delete ' + esc(resource.singular || "record") + "</h2>"
@@ -516,6 +694,7 @@
       + '<button type="button" class="btn danger" data-act="confirm-del" data-id="' + esc(id) + '">Delete</button></div>'
       + "</div></div>";
     document.body.insertAdjacentHTML("beforeend", modal);
+    focusFirstIn($("[data-overlay]"));
   }
 
   function readForm(form) {
@@ -527,25 +706,29 @@
   }
 
   /* ---------- data loading ---------- */
+  function renderLoaded(name) {
+    if (state.view === "resource" && state.resource === name) {
+      refreshTable();
+      updateSub();
+    }
+    if (state.view === "overview" || state.view === "analytics" || state.view === "settings") {
+      const view = $("#view");
+      if (view) view.innerHTML = viewBody();
+    }
+  }
+
   function loadResource(name) {
     return Api.list(name).then((result) => {
-      state.cache[name] = Api.normalizeList(result).rows;
-      if (state.view === "resource" && state.resource === name) {
-        refreshTable();
-        updateSub();
-      }
-      if (state.view === "overview") {
-        const view = $("#view");
-        if (view) view.innerHTML = viewBody();
-      }
-      if (state.view === "settings") {
-        const view = $("#view");
-        if (view) view.innerHTML = viewBody();
-      }
+      const normalized = Api.normalizeList(result);
+      state.cache[name] = normalized.rows;
+      state.totals[name] = normalized.total;
+      delete state.errors[name];
+      renderLoaded(name);
+      return { name: name, ok: true };
     }).catch((error) => {
-      toast(error.message || "Could not load " + name, "error");
-      state.cache[name] = [];
-      if (state.view === "resource" && state.resource === name) refreshTable();
+      state.errors[name] = error.message || "Could not load " + name;
+      renderLoaded(name);
+      return { name: name, ok: false, error: state.errors[name] };
     });
   }
 
@@ -556,8 +739,9 @@
 
   function loadCurrent() {
     if (state.view === "overview") return Promise.all(["orders", "users", "tickets"].filter((name) => resByName(name)).map(loadResource));
+    if (state.view === "analytics") return Promise.all(["posts", "products", "orders"].filter((name) => resByName(name)).map(loadResource));
     if (state.view === "resource" && state.resource) return loadResource(state.resource);
-    return Promise.resolve();
+    return Promise.resolve([]);
   }
 
   /* ---------- navigation ---------- */
@@ -590,19 +774,43 @@
     if (act === "logout") {
       event.preventDefault();
       Api.logout();
-      state.authed = false;
+      state.authed = SETTINGS.demoMode ? false : !Api.authRequired();
       state.cache = {};
+      state.errors = {};
+      state.totals = {};
       state.view = "overview";
       state.resource = null;
       state.q = "";
       state.page = 1;
       renderApp();
+      if (state.authed) loadCurrent();
       return;
     }
     if (act === "close") { closeModal(); return; }
     if (act === "refresh") {
       event.preventDefault();
-      loadAll().then(() => toast("Data refreshed", "ok"));
+      const button = target;
+      if (button.disabled) return;
+      button.disabled = true;
+      loadAll().then((results) => {
+        const failed = results.filter((result) => !result.ok);
+        if (failed.length) {
+          toast("Refresh failed: " + failed.map((result) => result.name).join(", "), "error");
+        } else {
+          toast("Data refreshed", "ok");
+        }
+      }).finally(() => {
+        button.disabled = false;
+      });
+      return;
+    }
+    if (act === "retry") {
+      const name = target.getAttribute("data-res");
+      if (!name) return;
+      target.disabled = true;
+      loadResource(name).then((result) => {
+        if (result.ok) toast("Loaded " + name, "ok");
+      });
       return;
     }
     if (act === "new" && state.resource) {
@@ -649,12 +857,38 @@
     }
     if (act === "save-token") {
       const input = $("#token-input");
-      if (input) { Api.setToken(input.value.trim()); toast(input.value.trim() ? "Token saved" : "Token cleared", "ok"); }
+      if (!input) return;
+      const token = input.value.trim();
+      Api.setToken(token);
+      if (!token && Api.authRequired()) {
+        state.authed = false;
+        state.cache = {};
+        state.errors = {};
+        state.totals = {};
+        state.view = "overview";
+        state.resource = null;
+        renderApp();
+        toast("Signed out — token cleared", "ok");
+        return;
+      }
+      toast(token ? "Token saved" : "Token cleared", "ok");
       return;
     }
     if (act === "clear-token") {
       Api.setToken("");
+      if (Api.authRequired()) {
+        state.authed = false;
+        state.cache = {};
+        state.errors = {};
+        state.totals = {};
+        state.view = "overview";
+        state.resource = null;
+        renderApp();
+        toast("Signed out", "ok");
+        return;
+      }
       renderApp();
+      toast("Token cleared", "ok");
       return;
     }
     if (act === "test") {
@@ -667,9 +901,21 @@
       }).then(() => { button.disabled = false; });
       return;
     }
+    if (act === "reset-site") {
+      Api.clearSite();
+      Object.assign(BRAND, DEFAULTS.brand);
+      Object.assign(CONFIG.theme, DEFAULTS.theme);
+      Object.assign(SETTINGS, DEFAULTS.settings);
+      applyTheme();
+      renderApp();
+      toast("Site settings reset", "ok");
+      return;
+    }
     if (act === "reset") {
       Api.resetDemo();
       state.cache = {};
+      state.errors = {};
+      state.totals = {};
       renderApp();
       loadCurrent();
       toast("Demo data reset", "ok");
@@ -703,16 +949,42 @@
       const resource = resByName(form.getAttribute("data-res"));
       const id = form.getAttribute("data-id");
       const data = readForm(form);
+      const payload = {};
+      resource.fields.forEach((field) => {
+        if (!(field.key in data)) return;
+        const value = data[field.key];
+        payload[field.key] = (field.type === "number" || field.money) && value !== "" ? Number(value) : value;
+      });
       const done = (message) => {
         closeModal();
         toast(message, "ok");
         loadResource(resource.name);
       };
       if (id) {
-        Api.update(resource.name, id, data).then(() => done("Saved")).catch((error) => toast(error.message || "Save failed", "error"));
+        Api.update(resource.name, id, payload).then(() => done("Saved")).catch((error) => toast(error.message || "Save failed", "error"));
       } else {
-        Api.create(resource.name, data).then(() => done("Created")).catch((error) => toast(error.message || "Create failed", "error"));
+        Api.create(resource.name, payload).then(() => done("Created")).catch((error) => toast(error.message || "Create failed", "error"));
       }
+      return;
+    }
+    if (kind === "site") {
+      event.preventDefault();
+      const data = readForm(form);
+      const overrides = {
+        name: String(data.name || "").trim() || DEFAULTS.brand.name,
+        tagline: String(data.tagline || "").trim(),
+        logoText: String(data.logoText || "").trim().slice(0, 2) || DEFAULTS.brand.logoText,
+        accent: data.accent || DEFAULTS.theme.accent,
+        currency: String(data.currency || "").trim() || "$",
+        liveUrl: String(data.liveUrl || "").trim(),
+        blogEnabled: !!data.blogEnabled
+      };
+      Api.saveSite(overrides).then(() => {
+        applySiteOverrides();
+        applyTheme();
+        renderApp();
+        toast("Site settings saved", "ok");
+      }).catch((error) => toast(error.message || "Save failed", "error"));
       return;
     }
   });
@@ -725,10 +997,34 @@
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") closeModal();
+    const overlay = $(".overlay");
+    if (event.key === "Escape") {
+      if (overlay) { event.preventDefault(); closeModal(); }
+      return;
+    }
+    if (event.key === "Tab" && overlay) {
+      const focusables = $$('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])', overlay);
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+      return;
+    }
+    const sortHeader = event.target.closest && event.target.closest('[data-act="sort"]');
+    if (sortHeader && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      sortHeader.click();
+    }
   });
 
   /* ---------- boot ---------- */
+  applySiteOverrides();
   applyTheme();
   renderApp();
   if (state.authed) loadAll();

@@ -9,6 +9,7 @@
   const CONFIG = window.ADMIN_CONFIG;
   const API = CONFIG.api;
   const DEMO_KEY = "admin_dashboard_demo_v1";
+  const SITE_KEY = "admin_dashboard_site_v1";
   const SAMPLE = window.SAMPLE_DATA || {};
 
   function clone(value) { return JSON.parse(JSON.stringify(value)); }
@@ -105,6 +106,8 @@
   const Api = {
     isDemo: function () { return !!(CONFIG.settings && CONFIG.settings.demoMode); },
 
+    authRequired: function () { return !this.isDemo() && API.auth.type !== "none"; },
+
     token: function () { return readRaw(API.auth.tokenKey, ""); },
     setToken: function (token) { writeRaw(API.auth.tokenKey, token); },
     clearToken: function () { try { localStorage.removeItem(API.auth.tokenKey); } catch (e) {} },
@@ -112,6 +115,18 @@
     logout: function () { this.clearToken(); },
 
     resetDemo: function () { Demo.reset(); },
+
+    getSite: function () { return readJSON(SITE_KEY, null); },
+
+    saveSite: function (data) {
+      writeJSON(SITE_KEY, data);
+      if (this.isDemo()) return Promise.resolve(data);
+      return this.req("PATCH", API.endpoints.site || "/site/settings", { body: data });
+    },
+
+    clearSite: function () {
+      try { localStorage.removeItem(SITE_KEY); } catch (e) {}
+    },
 
     ping: async function () {
       if (this.isDemo()) return { demo: true };

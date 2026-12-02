@@ -8,7 +8,7 @@ window.ADMIN_CONFIG = {
   brand: {
     name: "Meridian",            // shown in the sidebar and login screen
     tagline: "Operations",       // small line under the name
-    logoText: "M",               // 1–2 characters in the logo square
+    logoText: "M",               // 1-2 characters in the logo square
     title: "Meridian · Operations" // browser tab title
   },
 
@@ -16,7 +16,13 @@ window.ADMIN_CONFIG = {
   settings: {
     demoMode: true,   // true = sample data in this browser; false = use your API
     perPage: 8,       // rows per page in every table
-    currency: "$"     // prefix for fields marked money: true
+    currency: "$",    // prefix for fields marked money: true
+    site: {
+      // Live-site / explorer details (brand & accent defaults live in brand/theme).
+      // The dashboard editor (Settings → Site & portfolio) overrides these at runtime.
+      liveUrl: "",          // e.g. "https://your-site.com"
+      blogEnabled: true     // show the blog/explorer section on the live site
+    }
   },
 
   /* ---- Theme ------------------------------------------------------------ */
@@ -41,13 +47,13 @@ window.ADMIN_CONFIG = {
       create: "/{resource}",
       update: "/{resource}/{id}",
       remove: "/{resource}/{id}",
-      login:  "/auth/login"
+      login:  "/auth/login",
+      site:   "/site/settings"
     }
   },
 
   /* ---- Sections & fields ------------------------------------------------ */
-  /* icon: one of overview | users | orders | products | tickets | settings |
-     inbox | box | chart | folder | file | star | dot                        */
+  /* icon: one of overview | users | orders | posts | products | portfolio | tickets | settings | inbox | box | chart | folder | file | star | dot */
   resources: [
     {
       name: "users", label: "Users", singular: "user", icon: "users", idField: "id",
@@ -76,6 +82,22 @@ window.ADMIN_CONFIG = {
       defaultSort: { key: "date", dir: "desc" }
     },
     {
+      name: "posts", label: "Posts", singular: "post", icon: "posts", idField: "id",
+      searchFields: ["id", "title", "slug", "category"],
+      fields: [
+        { key: "id",       label: "ID",       type: "text", readOnly: true, hideInForm: true },
+        { key: "title",    label: "Title",    type: "text", required: true },
+        { key: "slug",     label: "Slug",     type: "text", required: true },
+        { key: "category", label: "Category", type: "select", options: ["Engineering", "Design", "Product", "Marketing"] },
+        { key: "status",   label: "Status",   type: "select", options: ["draft", "published", "featured"] },
+        { key: "views",    label: "Views",    type: "number", step: "1" },
+        { key: "summary",  label: "Summary",  type: "textarea", wide: true, required: true },
+        { key: "body",     label: "Body",     type: "textarea", wide: true },
+        { key: "updatedAt", label: "Updated", type: "date", readOnly: true }
+      ],
+      defaultSort: { key: "updatedAt", dir: "desc" }
+    },
+    {
       name: "products", label: "Products", singular: "product", icon: "products", idField: "id",
       searchFields: ["name", "sku", "category"],
       fields: [
@@ -84,9 +106,27 @@ window.ADMIN_CONFIG = {
         { key: "sku",      label: "SKU",      type: "text", required: true },
         { key: "price",    label: "Price",    type: "number", money: true, step: "0.01", required: true },
         { key: "stock",    label: "Stock",    type: "number", step: "1" },
-        { key: "category", label: "Category", type: "select", options: ["Audio", "Wearables", "Home", "Accessories"] }
+        { key: "category", label: "Category", type: "select", options: ["Audio", "Wearables", "Home", "Accessories"] },
+        { key: "unitsSold", label: "Units sold", type: "number", step: "1" },
+        { key: "views",    label: "Views",    type: "number", step: "1" },
+        { key: "revenue",  label: "Revenue",  type: "number", money: true, step: "0.01" }
       ],
       defaultSort: { key: "name", dir: "asc" }
+    },
+    {
+      name: "portfolio", label: "Portfolio", singular: "project", icon: "portfolio", idField: "id",
+      searchFields: ["id", "projectTitle", "client", "role"],
+      fields: [
+        { key: "id",           label: "ID",       type: "text", readOnly: true, hideInForm: true },
+        { key: "projectTitle", label: "Project", type: "text", required: true },
+        { key: "client",       label: "Client",  type: "text" },
+        { key: "year",         label: "Year",    type: "number", step: "1" },
+        { key: "role",         label: "Role",    type: "text" },
+        { key: "featured",    label: "Featured", type: "select", options: ["yes", "no"] },
+        { key: "liveUrl",      label: "Live URL", type: "text" },
+        { key: "summary",      label: "Summary", type: "textarea", wide: true }
+      ],
+      defaultSort: { key: "year", dir: "desc" }
     },
     {
       name: "tickets", label: "Tickets", singular: "ticket", icon: "tickets", idField: "id",
