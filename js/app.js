@@ -377,6 +377,11 @@
   }
 
   function analyticsHtml() {
+    const failed = ["posts", "products", "orders"].filter((name) => state.errors[name] && state.cache[name] === undefined);
+    if (failed.length) {
+      return '<section class="panel"><div class="panel-head"><h2>Analytics</h2></div><div class="panel-body">'
+        + failed.map((name) => errorState(state.errors[name], name)).join("") + "</div></section>";
+    }
     const posts = state.cache.posts;
     const products = state.cache.products;
     if (posts === undefined || products === undefined) {
@@ -389,7 +394,10 @@
     const revenue = products.reduce((sum, product) => sum + (Number(product.revenue) || 0), 0);
     const units = products.reduce((sum, product) => sum + (Number(product.unitsSold) || 0), 0);
     const paidOrders = orders.filter((order) => order.status === "paid");
-    const paidRevenue = paidOrders.reduce((sum, order) => sum + (Number(order.amount) || 0), 0);
+    const windowStart = new Date(new Date().getFullYear(), new Date().getMonth() - 5, 1).getTime();
+    const paidRevenue = paidOrders
+      .filter((order) => (Date.parse(order.date) || 0) >= windowStart)
+      .reduce((sum, order) => sum + (Number(order.amount) || 0), 0);
 
     const topPosts = posts.slice()
       .sort((a, b) => (Number(b.views) || 0) - (Number(a.views) || 0))
@@ -979,12 +987,18 @@
         liveUrl: String(data.liveUrl || "").trim(),
         blogEnabled: !!data.blogEnabled
       };
-      Api.saveSite(overrides).then(() => {
+      const commit = () => {
         applySiteOverrides();
         applyTheme();
         renderApp();
+      };
+      Api.saveSite(overrides).then(() => {
+        commit();
         toast("Site settings saved", "ok");
-      }).catch((error) => toast(error.message || "Save failed", "error"));
+      }).catch((error) => {
+        commit();
+        toast((error.message || "Save failed") + " — kept locally", "error");
+      });
       return;
     }
   });
