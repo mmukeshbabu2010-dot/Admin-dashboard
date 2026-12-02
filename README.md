@@ -14,7 +14,7 @@ Open `index.html` and it runs. Change `js/config.js` and it becomes yours.
 - **CRUD tables** — search, sort, paginate, create, edit and delete records
 - **Login screen** — demo bypass or a real token login against your API
 - **Settings screen** — connection summary, API token, connection test, demo reset
-- **Dark theme** — responsive down to phone width
+- **Light, precise interface** — hairline borders, restrained accent, real SVG icons, responsive down to phone width
 - **Demo mode** — works with sample data before you have a backend
 
 Everything runs in the browser. There is no server to deploy.
@@ -77,8 +77,7 @@ window.ADMIN_CONFIG = {
     currency: "$"
   },
   theme: {
-    accent: "#22c55e",
-    accent2: "#0ea5e9"
+    accent: "#22c55e"
   },
   api: {
     baseUrl: "https://api.acme.com",
@@ -138,7 +137,7 @@ A section looks like this:
   name: "orders",           // used in the URL as {resource}
   label: "Orders",          // sidebar and page title
   singular: "order",        // "New order" button
-  icon: "🧾",               // sidebar icon (emoji or text)
+  icon: "orders",           // sidebar icon name (see the icon list below)
   idField: "id",            // which key identifies a row
   searchFields: ["id", "customer", "product", "status"],
   fields: [
@@ -166,11 +165,15 @@ A section looks like this:
 | `step` | Step value for number inputs (use `1` for whole numbers) |
 | `default` | Starting value in the create form |
 
+### Icon names
+
+Use one of: `overview`, `users`, `orders`, `products`, `tickets`, `settings`, `inbox`, `box`, `chart`, `folder`, `file`, `star`, `dot`. Unknown names fall back to `dot`.
+
 ### Example: a portfolio section
 
 ```js
 {
-  name: "projects", label: "Projects", singular: "project", icon: "🎨", idField: "id",
+  name: "projects", label: "Projects", singular: "project", icon: "folder", idField: "id",
   searchFields: ["title", "status"],
   fields: [
     { key: "id", label: "ID", type: "text", readOnly: true, hideInForm: true },

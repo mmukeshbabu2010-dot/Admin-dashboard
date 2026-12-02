@@ -109,6 +109,20 @@
     setToken: function (token) { writeRaw(API.auth.tokenKey, token); },
     clearToken: function () { try { localStorage.removeItem(API.auth.tokenKey); } catch (e) {} },
 
+    logout: function () { this.clearToken(); },
+
+    resetDemo: function () { Demo.reset(); },
+
+    ping: async function () {
+      if (this.isDemo()) return { demo: true };
+      const first = CONFIG.resources && CONFIG.resources[0];
+      await this.req("GET", API.endpoints.list, {
+        resource: first ? first.name : "",
+        query: { page: 1, per_page: 1 }
+      });
+      return { demo: false };
+    },
+
     url: function (path, resource, id) {
       let route = String(path || "")
         .replace(/\{resource\}/g, resource || "")
@@ -184,6 +198,10 @@
     },
 
     login: async function (email, password) {
+      if (this.isDemo()) {
+        this.setToken("demo-token");
+        return "demo-token";
+      }
       const result = await this.req("POST", API.endpoints.login, { body: { email: email, password: password } });
       const field = API.auth.tokenField;
       const token = result && (result[field] || result.token || result.access_token);

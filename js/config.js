@@ -6,10 +6,10 @@ window.ADMIN_CONFIG = {
 
   /* ---- Branding --------------------------------------------------------- */
   brand: {
-    name: "Admin Console",       // shown in the sidebar and login screen
-    tagline: "Admin access",     // small line under the name
-    logoText: "A",               // 1–2 characters in the logo square
-    title: "Admin Console"       // browser tab title
+    name: "Meridian",            // shown in the sidebar and login screen
+    tagline: "Operations",       // small line under the name
+    logoText: "M",               // 1–2 characters in the logo square
+    title: "Meridian · Operations" // browser tab title
   },
 
   /* ---- Behaviour -------------------------------------------------------- */
@@ -21,8 +21,7 @@ window.ADMIN_CONFIG = {
 
   /* ---- Theme ------------------------------------------------------------ */
   theme: {
-    accent: "#5b8cff",
-    accent2: "#7c5cff"
+    accent: "#3b5bdb"
   },
 
   /* ---- API -------------------------------------------------------------- */
@@ -47,10 +46,11 @@ window.ADMIN_CONFIG = {
   },
 
   /* ---- Sections & fields ------------------------------------------------ */
-  /* Add, remove or rename resources to match your platform.                  */
+  /* icon: one of overview | users | orders | products | tickets | settings |
+     inbox | box | chart | folder | file | star | dot                        */
   resources: [
     {
-      name: "users", label: "Users", singular: "user", icon: "\u{1F464}", idField: "id",
+      name: "users", label: "Users", singular: "user", icon: "users", idField: "id",
       searchFields: ["name", "email", "role"],
       fields: [
         { key: "id",     label: "ID",     type: "text", readOnly: true, hideInForm: true },
@@ -63,7 +63,7 @@ window.ADMIN_CONFIG = {
       defaultSort: { key: "joined", dir: "desc" }
     },
     {
-      name: "orders", label: "Orders", singular: "order", icon: "\u{1F9FE}", idField: "id",
+      name: "orders", label: "Orders", singular: "order", icon: "orders", idField: "id",
       searchFields: ["id", "customer", "product", "status"],
       fields: [
         { key: "id",       label: "Order",    type: "text", readOnly: true, hideInForm: true },
@@ -76,7 +76,7 @@ window.ADMIN_CONFIG = {
       defaultSort: { key: "date", dir: "desc" }
     },
     {
-      name: "products", label: "Products", singular: "product", icon: "\u{1F4E6}", idField: "id",
+      name: "products", label: "Products", singular: "product", icon: "products", idField: "id",
       searchFields: ["name", "sku", "category"],
       fields: [
         { key: "id",       label: "SKU ID",   type: "text", readOnly: true, hideInForm: true },
@@ -89,7 +89,7 @@ window.ADMIN_CONFIG = {
       defaultSort: { key: "name", dir: "asc" }
     },
     {
-      name: "tickets", label: "Tickets", singular: "ticket", icon: "\u{1F3AB}", idField: "id",
+      name: "tickets", label: "Tickets", singular: "ticket", icon: "tickets", idField: "id",
       searchFields: ["id", "subject", "status", "priority"],
       fields: [
         { key: "id",       label: "Ticket",   type: "text", readOnly: true, hideInForm: true },
