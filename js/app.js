@@ -98,6 +98,8 @@
     errors: {},
     totals: {},
     serverPaged: {},
+    requestIds: {},
+    requestSequence: 0,
     authed: !Api.authRequired() || !!Api.token()
   };
 
@@ -729,6 +731,8 @@
   }
 
   function loadResource(name) {
+    const requestId = ++state.requestSequence;
+    state.requestIds[name] = requestId;
     const pagination = (CONFIG.api && CONFIG.api.pagination) || {};
     const query = {};
     if (pagination.enabled) {
@@ -740,6 +744,7 @@
       if (sort.dir) query[pagination.directionParam || "sort_dir"] = sort.dir;
     }
     return Api.list(name, Object.keys(query).length ? query : undefined).then((result) => {
+      if (state.requestIds[name] !== requestId) return { name: name, ok: false, stale: true };
       const normalized = Api.normalizeList(result);
       state.cache[name] = normalized.rows;
       state.totals[name] = normalized.total;
@@ -748,6 +753,7 @@
       renderLoaded(name);
       return { name: name, ok: true };
     }).catch((error) => {
+      if (state.requestIds[name] !== requestId) return { name: name, ok: false, stale: true };
       state.errors[name] = error.message || "Could not load " + name;
       renderLoaded(name);
       return { name: name, ok: false, error: state.errors[name] };
@@ -801,6 +807,7 @@
       state.errors = {};
       state.totals = {};
       state.serverPaged = {};
+      state.requestIds = {};
       state.view = "overview";
       state.resource = null;
       state.q = "";
@@ -894,6 +901,7 @@
         state.errors = {};
         state.totals = {};
         state.serverPaged = {};
+        state.requestIds = {};
         state.view = "overview";
         state.resource = null;
         renderApp();
@@ -911,6 +919,7 @@
         state.errors = {};
         state.totals = {};
         state.serverPaged = {};
+        state.requestIds = {};
         state.view = "overview";
         state.resource = null;
         renderApp();
@@ -947,6 +956,7 @@
       state.errors = {};
       state.totals = {};
       state.serverPaged = {};
+      state.requestIds = {};
       renderApp();
       loadCurrent();
       toast("Demo data reset", "ok");
