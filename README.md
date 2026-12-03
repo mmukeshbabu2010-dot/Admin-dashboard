@@ -251,3 +251,12 @@ Any static host works the same way — Netlify, Cloudflare Pages, Vercel, or a f
 ---
 
 Built with plain HTML, CSS and JavaScript. No trackers, no dependencies, no build step.
+
+
+## Universal website control workspace
+
+The **Websites** workspace lets an administrator register multiple HTTPS websites in one dashboard. It starts with Mukesh Portfolio, Eshwar Home Products and ICSE Study Vault, and supports adding other websites. Site metadata is stored in the current browser; credentials are not collected by this feature.
+
+**Important:** this is currently a site registry and integration setup screen, not a universal remote editor. A public URL does not grant admin access. Demo login is not real authentication; do not enable live write adapters until server-side authentication and authorization are configured. Each website needs its own authenticated server-side adapter before content, products, study resources, settings or publishing can be changed. The dashboard deliberately shows `Integration needed` until those adapters are implemented.
+
+See [`docs/website-integration.md`](docs/website-integration.md) for the recommended control API, security requirements and site-specific integration plan. Do not store provider tokens in browser storage or public JavaScript.

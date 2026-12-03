@@ -63,7 +63,15 @@
     close: '<path d="M6 6l12 12M18 6 6 18"/>',
     logout: '<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="m15 8 4 4-4 4M9 12h10"/>',
     check: '<path d="m5 12 4.5 4.5L19 7"/>',
-    alert: '<path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/>'
+    alert: '<path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>',
+    'shopping-bag': '<path d="M5 8h14l1 13H4L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/>',
+    'book-open': '<path d="M3 5.5A2.5 2.5 0 0 1 5.5 3H12v17H5.5A2.5 2.5 0 0 0 3 22V5.5ZM21 5.5A2.5 2.5 0 0 0 18.5 3H12v17h6.5A2.5 2.5 0 0 1 21 22V5.5Z"/>',
+    github: '<path d="M9 19c-4.5 1.5-4.5-2.5-6-3m12 6v-3.9a3.4 3.4 0 0 0-.9-2.6c3-.3 6.1-1.5 6.1-6.7a5.2 5.2 0 0 0-1.4-3.6 4.8 4.8 0 0 0-.1-3.6S17.5.8 15 2.8a13 13 0 0 0-7 0C5.5.8 4.3 1.6 4.3 1.6a4.8 4.8 0 0 0-.1 3.6 5.2 5.2 0 0 0-1.4 3.6c0 5.2 3.1 6.4 6.1 6.7A3.4 3.4 0 0 0 8 18v4"/>',
+    'external-link': '<path d="M14 3h7v7M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+    'shield-check': '<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>',
+    lock: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/>',
+    'arrow-up-right': '<path d="M7 17 17 7M7 7h10v10"/>'
   };
   const icon = (name, size) => {
     const body = ICONS[name] || ICONS.dot;
@@ -143,6 +151,7 @@
   function pageTitle() {
     if (state.view === "overview") return "Overview";
     if (state.view === "analytics") return "Analytics";
+    if (state.view === "sites") return "Websites";
     if (state.view === "settings") return "Settings";
     const resource = resByName(state.resource);
     return resource ? resource.label : "";
@@ -151,6 +160,7 @@
   function pageSubtitle() {
     if (state.view === "overview") return rangeLabel();
     if (state.view === "analytics") return "Posts, products and sales";
+    if (state.view === "sites") return "One control center for all your websites";
     if (state.view === "settings") return "Connection, site and data";
     const resource = resByName(state.resource);
     if (!resource) return "";
@@ -203,6 +213,7 @@
       + '<span class="brand-text"><b>' + esc(BRAND.name || "Admin") + "</b><small>" + (demo ? "Demo workspace" : "Live workspace") + "</small></span></div>"
       + '<nav class="nav">'
       + '<a href="#" class="nav-item' + (active === "overview" ? " active" : "") + '" data-act="nav" data-view="overview"><span class="nav-icon">' + icon("overview", 17) + "</span>Overview</a>"
+       + '<a href="#" class="nav-item' + (active === "sites" ? " active" : "") + '" data-act="nav" data-view="sites"><span class="nav-icon">' + icon("globe", 17) + "</span>Websites</a>"
       + '<a href="#" class="nav-item' + (active === "analytics" ? " active" : "") + '" data-act="nav" data-view="analytics"><span class="nav-icon">' + icon("chart", 17) + "</span>Analytics</a>"
       + '<p class="nav-label">Manage</p>' + nav
       + '<p class="nav-label">System</p>'
@@ -221,6 +232,7 @@
   function viewBody() {
     if (state.view === "overview") return overviewHtml();
     if (state.view === "analytics") return analyticsHtml();
+    if (state.view === "sites") return sitesHtml();
     if (state.view === "settings") return settingsHtml();
     const resource = resByName(state.resource);
     return resource ? resourceHtml(resource) : "";
@@ -343,6 +355,72 @@
           + "<td>" + esc(order.id) + "</td><td>" + esc(order.customer) + "</td><td>" + esc(fmtMoney(order.amount)) + "</td>"
           + "<td>" + chip(order.status, tone(order.status)) + '</td><td class="muted">' + esc(fmtDate(order.date)) + "</td></tr>").join("")
       + "</tbody></table></div>";
+  }
+
+  /* ---------- multi-site workspace ---------- */
+  function sitesHtml() {
+    const sites = window.SiteRegistry ? SiteRegistry.list() : [];
+    const cards = sites.map((site) => {
+      const host = new URL(site.url).hostname;
+      const repo = site.repo ? '<p class="site-repo">' + icon("github", 13) + '<span>' + esc(site.repo) + '</span></p>' : '<p class="site-repo muted">No repository linked yet</p>';
+      return '<article class="site-card">'
+        + '<div class="site-card-top"><span class="site-mark">' + icon(site.category === "Store" ? "shopping-bag" : site.category === "Education" ? "book-open" : "globe", 20) + '</span>'
+        + '<span class="status warn">Integration needed</span></div>'
+        + '<div class="site-card-title"><h2>' + esc(site.name) + '</h2><span class="site-category">' + esc(site.category || "Other") + '</span></div>'
+        + '<p class="site-url">' + esc(host) + '</p>' + repo
+        + '<div class="site-capabilities"><span>Content</span><span>Settings</span><span>Publishing</span></div>'
+        + '<p class="site-note">Website registered. Editing and publishing become available after a secure site adapter is installed.</p>'
+        + '<div class="site-card-actions"><a class="btn" href="' + esc(site.url) + '" target="_blank" rel="noopener noreferrer">Open website ' + icon("external-link", 13) + '</a>'
+        + '<button class="btn primary" data-act="site-guide" data-site="' + esc(site.id) + '">Set up control</button>'
+        + (site.builtIn ? '' : '<button class="icon-btn" data-act="site-remove" data-site="' + esc(site.id) + '" aria-label="Remove website" title="Remove website">' + icon("trash", 15) + '</button>')
+        + '</div></article>';
+    }).join("");
+    return '<div class="sites-intro"><div><p class="eyebrow">MULTI-SITE MANAGEMENT</p><h2>All your websites, one workspace.</h2><p>Register a website here, then connect its own secure adapter to unlock the controls it supports.</p></div>'
+      + '<button class="btn primary" data-act="site-add">' + icon("plus", 15) + ' Add website</button></div>'
+      + '<div class="site-security-note">' + icon("shield-check", 17) + '<span><strong>Secure by design</strong> — this registry saves only website metadata and never asks for site passwords, API keys or deployment tokens.</span></div>'
+      + (SETTINGS.demoMode ? '<div class="site-security-note site-warning">' + icon("alert", 17) + '<span><strong>Demo mode is active.</strong> Demo sign-in is not real authentication. Do not connect live write-capable adapters until a real server-side login and authorization system is configured.</span></div>' : '')
+      + '<div class="site-grid">' + cards + '</div>'
+      + '<section class="panel site-next"><div class="panel-head"><h2>How website control works</h2><span class="status neutral">Adapter-based</span></div><div class="panel-body"><div class="site-steps">'
+      + '<div><span>01</span><strong>Register</strong><p>Add the public URL and identify the website.</p></div>'
+      + '<div><span>02</span><strong>Install an adapter</strong><p>Connect an authenticated backend or platform integration for that site.</p></div>'
+      + '<div><span>03</span><strong>Manage safely</strong><p>Only the adapter-approved capabilities appear as editable controls.</p></div>'
+      + '</div><p class="hint">A public website URL is not an admin credential. This workspace currently tracks sites and setup status; it does not yet edit those live websites.</p>'
+      + '<a class="link" href="https://github.com/mmukeshbabu2010-dot/Admin-dashboard/blob/main/docs/website-integration.md" target="_blank" rel="noopener noreferrer">Read the integration guide ' + icon("arrow-up-right", 13) + '</a></div></section>';
+  }
+
+  function openSiteForm() {
+    modalTrigger = document.activeElement;
+    const modal = '<div class="overlay" data-overlay><div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">'
+      + '<div class="modal-head"><h2 class="modal-title" id="modal-title">Add a website</h2><button class="icon-btn" data-act="close" aria-label="Close">' + icon("close", 16) + '</button></div>'
+      + '<form data-form="site-connect"><div class="modal-body"><div class="field"><label class="field-label" for="site-connect-name">Website name</label><input id="site-connect-name" name="name" required maxlength="80" placeholder="My website"></div>'
+      + '<div class="field"><label class="field-label" for="site-connect-url">Public URL</label><input id="site-connect-url" name="url" type="url" required placeholder="https://example.com"></div>'
+      + '<div class="field"><label class="field-label" for="site-connect-category">Website type</label><select id="site-connect-category" name="category"><option>Portfolio</option><option>Store</option><option>Education</option><option>Business</option><option>Blog</option><option>Other</option></select></div>'
+      + '<div class="field"><label class="field-label" for="site-connect-repo">GitHub repository (optional)</label><input id="site-connect-repo" name="repo" placeholder="owner/repository"></div>'
+      + '<p class="hint">This registers the site only. Do not paste API keys, passwords or deployment tokens here.</p></div>'
+      + '<div class="modal-foot"><button type="button" class="btn" data-act="close">Cancel</button><button type="submit" class="btn primary">Register website</button></div></form></div></div>';
+    document.body.insertAdjacentHTML("beforeend", modal);
+    focusFirstIn($("[data-overlay]"));
+  }
+
+  function openSiteGuide(id) {
+    const site = SiteRegistry.list().find((item) => item.id === id);
+    if (!site) return;
+    modalTrigger = document.activeElement;
+    const details = site.category === "Store" ? ["Products and categories", "Inventory and stock", "Orders and fulfilment", "Store settings and media"]
+      : site.category === "Education" ? ["Subjects and chapters", "Study notes and resources", "Downloads and uploads", "Publishing and site settings"]
+      : site.category === "Portfolio" ? ["Portfolio pages and profile", "Projects and experience", "Images and SEO metadata", "Preview and deployment status"]
+      : ["Content and pages", "Site settings", "Media and assets", "Publishing and deployment"];
+    const list = details.map((item) => '<li>' + esc(item) + '</li>').join("");
+    const modal = '<div class="overlay" data-overlay><div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">'
+      + '<div class="modal-head"><h2 class="modal-title" id="modal-title">Set up ' + esc(site.name) + '</h2><button class="icon-btn" data-act="close" aria-label="Close">' + icon("close", 16) + '</button></div>'
+      + '<div class="modal-body"><p><strong>' + esc(site.url) + '</strong></p><span class="status warn">Not connected for editing</span>'
+      + '<p class="hint">The dashboard needs a trusted server-side adapter before it can change this website. The adapter must authenticate you, enforce site-specific permissions and expose only supported actions.</p>'
+      + '<h3 class="site-guide-heading">Potential controls for this site</h3><ul class="site-guide-list">' + list + '</ul>'
+      + '<div class="site-security-note compact">' + icon("lock", 16) + '<span>Keep provider tokens on the server. Never place them in <code>js/config.js</code>, browser storage or public source files.</span></div></div>'
+      + '<div class="modal-foot"><a class="link" href="https://github.com/mmukeshbabu2010-dot/Admin-dashboard/blob/main/docs/website-integration.md" target="_blank" rel="noopener noreferrer">Integration guide</a><button class="btn primary" data-act="close">Got it</button></div>'
+      + '</div></div>';
+    document.body.insertAdjacentHTML("beforeend", modal);
+    focusFirstIn($("[data-overlay]"));
   }
 
   /* ---------- analytics ---------- */
@@ -817,8 +895,19 @@
       return;
     }
     if (act === "close") { closeModal(); return; }
+    if (act === "site-add") { openSiteForm(); return; }
+    if (act === "site-guide") { openSiteGuide(target.getAttribute("data-site")); return; }
+    if (act === "site-remove") {
+      const id = target.getAttribute("data-site");
+      if (window.confirm("Remove this website from the dashboard list? This does not delete the website.")) {
+        try { SiteRegistry.remove(id); renderApp(); toast("Website removed from this list", "ok"); }
+        catch (error) { toast(error.message || "Could not remove website", "error"); }
+      }
+      return;
+    }
     if (act === "refresh") {
       event.preventDefault();
+      if (state.view === "sites") { renderApp(); toast("Website list refreshed", "ok"); return; }
       const button = target;
       if (button.disabled) return;
       button.disabled = true;
@@ -1006,6 +1095,17 @@
       } else {
         Api.create(resource.name, payload).then(() => done("Created")).catch((error) => toast(error.message || "Create failed", "error"));
       }
+      return;
+    }
+    if (kind === "site-connect") {
+      event.preventDefault();
+      const data = readForm(form);
+      try {
+        SiteRegistry.add(data);
+        closeModal();
+        renderApp();
+        toast("Website registered — integration setup is still required", "ok");
+      } catch (error) { toast(error.message || "Could not register website", "error"); }
       return;
     }
     if (kind === "site") {
