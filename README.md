@@ -129,6 +129,17 @@ window.ADMIN_CONFIG = {
 
 If your API wraps errors, `message`, `error` or `detail` are shown in the toast.
 
+### Server-side pagination (optional)
+
+The dashboard keeps client-side pagination by default for compatibility. To enable server-side pagination, set `api.pagination.enabled` to `true` in `js/config.js`. The configured list endpoint then receives `page`, `per_page`, `q`, `sort_by` and `sort_dir` query parameters (parameter names can be customized in that config object). The list response must include the current page's rows and the overall matching `total`, for example:
+
+```json
+{ "data": [{ "id": 1, "name": "Example" }], "total": 250 }
+```
+
+When the response contains fewer rows than `total`, the dashboard treats it as a server-paged response and requests the selected page, search and sort from the API. The backend must implement those query parameters consistently; if it returns the complete collection, the dashboard falls back to client-side paging.
+
+
 ---
 
 ## Sections and fields

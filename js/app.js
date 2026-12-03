@@ -97,6 +97,9 @@
     cache: {},
     errors: {},
     totals: {},
+    serverPaged: {},
+    requestIds: {},
+    requestSequence: 0,
     authed: !Api.authRequired() || !!Api.token()
   };
 
@@ -242,13 +245,15 @@
       .reduce((sum, order) => sum + (Number(order.amount) || 0), 0);
     const activeUsers = users.filter((user) => String(user.status).toLowerCase() === "active").length;
     const openTickets = tickets.filter((ticket) => String(ticket.status).toLowerCase() === "open").length;
+    const auxiliaryErrors = ["users", "tickets"].filter((name) => state.errors[name]);
 
     return '<div class="metrics">'
       + metric("Revenue", esc(fmtMoney(revenue)), "Paid orders")
       + metric("Orders", esc(fmtNum(orders.length)), "All time")
-      + metric("Active users", esc(fmtNum(activeUsers)), users.length + " total")
-      + metric("Open tickets", esc(fmtNum(openTickets)), tickets.length + " total")
+      + metric("Active users", state.cache.users === undefined ? "—" : esc(fmtNum(activeUsers)), state.errors.users ? "Refresh failed · showing cached data" : users.length + " total")
+      + metric("Open tickets", state.cache.tickets === undefined ? "—" : esc(fmtNum(openTickets)), state.errors.tickets ? "Refresh failed · showing cached data" : tickets.length + " total")
       + "</div>"
+      + auxiliaryErrors.map((name) => errorState(state.errors[name], name)).join("")
       + '<div class="split">'
       + '<section class="panel"><div class="panel-head"><h2>Revenue</h2><span class="muted">Last 6 months</span></div>'
       + '<div class="panel-body">' + barChart(revenueByMonth(orders)) + "</div></section>"
@@ -511,15 +516,15 @@
     if (state.page > pages) state.page = pages;
     if (state.page < 1) state.page = 1;
     const start = (state.page - 1) * perPage;
-    const rows = all.slice(start, start + perPage);
+    const rows = state.serverPaged[resource.name] ? all : all.slice(start, start + perPage);
     const columns = resource.fields.filter((field) => !field.hideInTable);
     const currentSort = state.sort || resource.defaultSort || {};
 
     const head = columns.map((field) => {
       const active = currentSort.key === field.key;
       const ariaSort = active ? (currentSort.dir === "desc" ? "descending" : "ascending") : "none";
-      return '<th scope="col" data-act="sort" data-key="' + esc(field.key) + '" role="button" tabindex="0" aria-sort="' + ariaSort + '">' + esc(field.label)
-        + (active ? icon(currentSort.dir === "desc" ? "down" : "up", 12) : "") + "</th>";
+      return '<th scope="col" aria-sort="' + ariaSort + '"><button type="button" class="table-sort" data-act="sort" data-key="' + esc(field.key) + '">' + esc(field.label)
+        + (active ? icon(currentSort.dir === "desc" ? "down" : "up", 12) : "") + "</button></th>";
     }).join("") + '<th class="static" scope="col" style="text-align:right">Actions</th>';
 
     let body;
@@ -726,14 +731,29 @@
   }
 
   function loadResource(name) {
-    return Api.list(name).then((result) => {
+    const requestId = ++state.requestSequence;
+    state.requestIds[name] = requestId;
+    const pagination = (CONFIG.api && CONFIG.api.pagination) || {};
+    const query = {};
+    if (pagination.enabled) {
+      query[pagination.pageParam || "page"] = state.page;
+      query[pagination.perPageParam || "per_page"] = state.perPage;
+      if (state.q) query[pagination.searchParam || "q"] = state.q;
+      const sort = state.sort || (resByName(name) && resByName(name).defaultSort) || {};
+      if (sort.key) query[pagination.sortParam || "sort_by"] = sort.key;
+      if (sort.dir) query[pagination.directionParam || "sort_dir"] = sort.dir;
+    }
+    return Api.list(name, Object.keys(query).length ? query : undefined).then((result) => {
+      if (state.requestIds[name] !== requestId) return { name: name, ok: false, stale: true };
       const normalized = Api.normalizeList(result);
       state.cache[name] = normalized.rows;
       state.totals[name] = normalized.total;
+      state.serverPaged[name] = !!(pagination.enabled && normalized.total > normalized.rows.length);
       delete state.errors[name];
       renderLoaded(name);
       return { name: name, ok: true };
     }).catch((error) => {
+      if (state.requestIds[name] !== requestId) return { name: name, ok: false, stale: true };
       state.errors[name] = error.message || "Could not load " + name;
       renderLoaded(name);
       return { name: name, ok: false, error: state.errors[name] };
@@ -786,6 +806,8 @@
       state.cache = {};
       state.errors = {};
       state.totals = {};
+      state.serverPaged = {};
+      state.requestIds = {};
       state.view = "overview";
       state.resource = null;
       state.q = "";
@@ -855,12 +877,17 @@
       const base = state.sort || resource.defaultSort || {};
       state.sort = { key: key, dir: base.key === key && base.dir === "asc" ? "desc" : "asc" };
       state.page = 1;
-      refreshTable();
+      if (state.serverPaged[state.resource]) loadResource(state.resource);
+      else refreshTable();
       return;
     }
     if (act === "page") {
       const page = Number(target.getAttribute("data-page"));
-      if (page > 0) { state.page = page; refreshTable(); }
+      if (page > 0) {
+        state.page = page;
+        if (state.serverPaged[state.resource]) loadResource(state.resource);
+        else refreshTable();
+      }
       return;
     }
     if (act === "save-token") {
@@ -873,6 +900,8 @@
         state.cache = {};
         state.errors = {};
         state.totals = {};
+        state.serverPaged = {};
+        state.requestIds = {};
         state.view = "overview";
         state.resource = null;
         renderApp();
@@ -889,6 +918,8 @@
         state.cache = {};
         state.errors = {};
         state.totals = {};
+        state.serverPaged = {};
+        state.requestIds = {};
         state.view = "overview";
         state.resource = null;
         renderApp();
@@ -924,6 +955,8 @@
       state.cache = {};
       state.errors = {};
       state.totals = {};
+      state.serverPaged = {};
+      state.requestIds = {};
       renderApp();
       loadCurrent();
       toast("Demo data reset", "ok");
@@ -1007,7 +1040,8 @@
     if (event.target.id !== "search") return;
     state.q = event.target.value;
     state.page = 1;
-    refreshTable();
+    if (state.serverPaged[state.resource]) loadResource(state.resource);
+    else refreshTable();
   });
 
   document.addEventListener("keydown", (event) => {
@@ -1029,11 +1063,6 @@
         first.focus();
       }
       return;
-    }
-    const sortHeader = event.target.closest && event.target.closest('[data-act="sort"]');
-    if (sortHeader && (event.key === "Enter" || event.key === " ")) {
-      event.preventDefault();
-      sortHeader.click();
     }
   });
 

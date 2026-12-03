@@ -35,6 +35,15 @@ window.ADMIN_CONFIG = {
   api: {
     baseUrl: "https://api.example.com",
     methods: { update: "PATCH" },   // use "PUT" if your API expects it
+    // Enable only when your list endpoint supports these query parameters.
+    pagination: {
+      enabled: false,
+      pageParam: "page",
+      perPageParam: "per_page",
+      searchParam: "q",
+      sortParam: "sort_by",
+      directionParam: "sort_dir"
+    },
     auth: {
       type: "bearer",               // "none" | "bearer" | "apikey"
       tokenKey: "admin_token",      // localStorage key that remembers the token
