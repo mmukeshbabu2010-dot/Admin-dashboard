@@ -1,0 +1,13 @@
+{
+  "name": "universal-admin-dashboard",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Standalone website administration dashboard and Supabase control-plane foundation",
+  "scripts": {
+    "test": "node --test tests/*.mjs",
+    "check": "node --check js/api.js && node --check js/app.js && node --check js/site-registry.js && node --check sdk/client.js && node --check examples/node-adapter/handler.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

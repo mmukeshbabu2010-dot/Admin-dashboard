@@ -10,6 +10,9 @@
   const API = CONFIG.api;
   const DEMO_KEY = "admin_dashboard_demo_v1";
   const SITE_KEY = "admin_dashboard_site_v1";
+  const SESSION_TOKEN_KEY = "admin_dashboard_session_token_v2";
+  // Clear the legacy persistent token key during upgrade; new tokens are tab-scoped.
+  try { localStorage.removeItem(API.auth.tokenKey); } catch (e) {}
   const SAMPLE = window.SAMPLE_DATA || {};
 
   function clone(value) { return JSON.parse(JSON.stringify(value)); }
@@ -108,9 +111,9 @@
 
     authRequired: function () { return !this.isDemo() && API.auth.type !== "none"; },
 
-    token: function () { return readRaw(API.auth.tokenKey, ""); },
-    setToken: function (token) { writeRaw(API.auth.tokenKey, token); },
-    clearToken: function () { try { localStorage.removeItem(API.auth.tokenKey); } catch (e) {} },
+    token: function () { try { return sessionStorage.getItem(SESSION_TOKEN_KEY) || ""; } catch (e) { return ""; } },
+    setToken: function (token) { try { if (token) sessionStorage.setItem(SESSION_TOKEN_KEY, String(token)); else sessionStorage.removeItem(SESSION_TOKEN_KEY); } catch (e) { throw new Error("Session storage is unavailable. Please enable it and try again."); } },
+    clearToken: function () { try { sessionStorage.removeItem(SESSION_TOKEN_KEY); } catch (e) {} },
 
     logout: function () { this.clearToken(); },
 

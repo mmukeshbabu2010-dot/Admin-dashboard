@@ -378,7 +378,7 @@
     const emptyState = sites.length ? '' : '<div class="empty"><span class="empty-icon">' + icon("globe") + '</span><p><strong>No websites connected yet.</strong></p><p>Add a website to begin its integration setup. This dashboard starts clean for every owner.</p></div>';
     return '<div class="sites-intro"><div><p class="eyebrow">UNIVERSAL WEBSITE MANAGEMENT</p><h2>One dashboard. Any website.</h2><p>Connect websites you own or are authorised to administer. Each one brings its own secure adapter and supported capabilities.</p></div>'
       + '<button class="btn primary" data-act="site-add">' + icon("plus", 15) + ' Add website</button></div>'
-      + '<div class="site-security-note">' + icon("shield-check", 17) + '<span><strong>Secure by design</strong> — this registry stores website metadata only. Credentials and provider secrets belong on the connected website server.</span></div>'
+      + '<div class="site-security-note">' + icon("shield-check", 17) + '<span><strong>Secure by design</strong> — website entries are stored in this browser only. The Supabase pairing API is not wired into this screen yet; credentials and provider secrets belong on the website server.</span></div>'
       + (SETTINGS.demoMode ? '<div class="site-security-note site-warning">' + icon("alert", 17) + '<span><strong>Demo mode is active.</strong> Demo sign-in is not real authentication. Do not connect live write-capable adapters until real server-side authentication and site-level authorization are configured.</span></div>' : '')
       + emptyState + (sites.length ? '<div class="site-grid">' + cards + '</div>' : '')
       + '<section class="panel site-next"><div class="panel-head"><h2>How integration works</h2><span class="status neutral">Adapter-based</span></div><div class="panel-body"><div class="site-steps">'
@@ -407,7 +407,7 @@
     const site = SiteRegistry.list().find((item) => item.id === id);
     if (!site) return;
     modalTrigger = document.activeElement;
-    const details = ["Verify ownership and the dashboard user's permissions", "Install the integration SDK in the website project", "Implement a server-side adapter for the the website actual backend", "Expose only the capabilities this integration can safely support", "Test authorization, audit logging and publish confirmations"];
+    const details = ["Verify ownership and the dashboard user's permissions", "Install the integration SDK in the website project", "Implement a server-side adapter for the website actual backend", "Expose only the capabilities this integration can safely support", "Test authorization, audit logging and publish confirmations"];
     const list = details.map((item) => '<li>' + esc(item) + '</li>').join("");
     const modal = '<div class="overlay" data-overlay><div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">'
       + '<div class="modal-head"><h2 class="modal-title" id="modal-title">Connect ' + esc(site.name) + '</h2><button class="icon-btn" data-act="close" aria-label="Close">' + icon("close", 16) + '</button></div>'

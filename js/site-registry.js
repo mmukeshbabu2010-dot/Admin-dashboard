@@ -32,7 +32,14 @@
     if (sites.some((site) => new URL(site.url).hostname.toLowerCase() === host)) throw new Error("This website is already in your list.");
     const name = String(input.name || "").trim();
     if (!name) throw new Error("Enter a name for this website.");
-    const site = { id: "site-" + Date.now().toString(36), name: name.slice(0, 80), url, category: String(input.category || "Other").slice(0, 32), repo: String(input.repo || "").trim().slice(0, 120), builtIn: false };
+    let id;
+    do {
+      const randomId = global.crypto && typeof global.crypto.randomUUID === "function"
+        ? global.crypto.randomUUID()
+        : Date.now().toString(36) + "-" + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+      id = "site-" + randomId;
+    } while (sites.some((existing) => existing.id === id));
+    const site = { id, name: name.slice(0, 80), url, category: String(input.category || "Other").slice(0, 32), repo: String(input.repo || "").trim().slice(0, 120), builtIn: false };
     sites.push(site);
     save(sites);
     return site;
