@@ -8,29 +8,30 @@ export function createFirebaseConnector({ firestore, resources, authorize, audit
     const collectionName = safeIdentifier(config.collection);
     const fields = (config.fields || []).map(safeIdentifier);
     const writable = (config.writableFields || []).map(safeIdentifier);
+    if (writable.includes("id")) throw new TypeError("id_is_reserved");
     const allowed = new Set(config.operations || ["list", "get"]);
     const collection = firestore.collection(collectionName);
     if (allowed.has("list")) operations[`${resourceName}.list`] = async ({ input }) => {
       const limit = Math.max(1, Math.min(Number.isInteger(input.limit) ? input.limit : 50, 100));
       const snapshot = await collection.limit(limit).get();
-      return snapshot.docs.map((doc) => ({ id: doc.id, ...Object.fromEntries(fields.filter((f) => doc.data()[f] !== undefined).map((f) => [f, doc.data()[f]])) }));
+      return snapshot.docs.map((doc) => ({ ...Object.fromEntries(fields.filter((f) => doc.data()[f] !== undefined).map((f) => [f, doc.data()[f]])), id: doc.id }));
     };
     if (allowed.has("get")) operations[`${resourceName}.get`] = async ({ input }) => {
       if (typeof input.id !== "string" || !input.id || input.id.length > 200 || input.id.includes("/")) throw new TypeError("invalid_id");
       const doc = await collection.doc(input.id).get();
       if (!doc.exists) return null;
-      const data = doc.data(); return { id: doc.id, ...Object.fromEntries(fields.filter((f) => data[f] !== undefined).map((f) => [f, data[f]])) };
+      const data = doc.data(); return { ...Object.fromEntries(fields.filter((f) => data[f] !== undefined).map((f) => [f, data[f]])), id: doc.id };
     };
     if (allowed.has("create")) operations[`${resourceName}.create`] = async ({ input }) => {
       const payload = pickAllowedFields(input, writable);
       if (!Object.keys(payload).length) throw new TypeError("empty_write");
-      const ref = await collection.add(payload); return { id: ref.id, ...payload };
+      const ref = await collection.add(payload); return { ...payload, id: ref.id };
     };
     if (allowed.has("update")) operations[`${resourceName}.update`] = async ({ input }) => {
       if (typeof input.id !== "string" || !input.id || input.id.length > 200 || input.id.includes("/")) throw new TypeError("invalid_id");
       const payload = pickAllowedFields(Object.fromEntries(Object.entries(input).filter(([k]) => k !== "id")), writable);
       if (!Object.keys(payload).length) throw new TypeError("empty_write");
-      await collection.doc(input.id).set(payload, { merge: true }); return { id: input.id, ...payload };
+      await collection.doc(input.id).set(payload, { merge: true }); return { ...payload, id: input.id };
     };
     if (allowed.has("delete")) operations[`${resourceName}.delete`] = async ({ input }) => {
       if (typeof input.id !== "string" || !input.id || input.id.length > 200 || input.id.includes("/")) throw new TypeError("invalid_id");

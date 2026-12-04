@@ -20,6 +20,18 @@ The dashboard is a control plane for independently owned websites. Each website 
 - D1 identifiers are validated and values are passed through prepared-statement bindings.
 - Custom REST routes use a fixed configured HTTPS origin, static route map, server-side token and redirect rejection. Request data cannot choose a host or arbitrary path.
 
+## Optional control-plane safeguards now in the reference migration
+
+- Pending DNS challenges do not reserve a domain globally; only verified/connected/disabled domains are unique.
+- Pairing creation uses a transaction for site, membership, challenge and audit rows. Per-user advisory locking makes pending and hourly pairing limits reliable under concurrent requests.
+- Pairing verification rechecks current workspace/site owner-or-admin authority and commits pairing status, site status and audit event atomically. A previously verified challenge can repair the legacy partial state where the site remained pending.
+- Site-specific audit rows require both workspace membership and site membership.
+- Existing Auth users without a workspace are backfilled by the migration.
+- `prepare_user_offboarding` is restricted to `service_role`; it transfers creator references and owner roles to an already-authorized replacement before an operator deletes the Auth user.
+- The Edge Function rejects browser origins not present in `DASHBOARD_ALLOWED_ORIGINS`; configure the exact dashboard origin.
+
+These controls are defined in the optional SQL/Edge Function reference and have static contract tests, but have not yet been executed against a live Supabase database. Review and test the migration in a disposable project before production use.
+
 ## Not yet implemented
 
 - Dashboard UI provider-connection wizard and secure connection storage.

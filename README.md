@@ -66,3 +66,4 @@ npm run check
 - [`supabase/README.md`](supabase/README.md) — optional Supabase control-plane reference.
 
 Never commit service keys or provider credentials. Do not expose write-capable operations until authentication, site authorization, signed adapter transport, audit logging and integration tests are in place.
+**Project handoff:** Read [`AGENTS.md`](AGENTS.md) before contributing and [`docs/PRODUCT_PLAN.md`](docs/PRODUCT_PLAN.md) for the canonical vision, roadmap and implementation status.

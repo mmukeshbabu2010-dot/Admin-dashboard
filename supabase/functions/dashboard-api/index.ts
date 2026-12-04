@@ -100,16 +100,10 @@ async function requireSite(userId: string, siteId: string) {
   await requireOrgRole(userId, site.organization_id, ["owner", "admin", "editor", "viewer"]);
   return { ...site, role: membership.role };
 }
-async function audit(organizationId: string, siteId: string | null, actorId: string, action: string, metadata: Record<string, unknown> = {}) {
-  const { error } = await service.from("audit_logs").insert({
-    organization_id: organizationId, site_id: siteId, actor_id: actorId, action, metadata,
-  });
-  if (error) console.error("audit_write_failed", error.code);
-}
 
 Deno.serve(async (request: Request) => {
   const origin = request.headers.get("origin");
-  if (origin && ALLOWED_ORIGINS.length && !ALLOWED_ORIGINS.includes(origin)) return json(403, { error: "origin_not_allowed" });
+  if (origin && !ALLOWED_ORIGINS.includes(origin)) return json(403, { error: "origin_not_allowed" });
   if (request.method === "OPTIONS") return json(204, {}, origin);
   try {
     const user = await authenticate(request);
@@ -167,46 +161,30 @@ Deno.serve(async (request: Request) => {
       }
       await requireOrgRole(user.id, organizationId, ["owner", "admin"]);
       const { url: siteUrl, domain } = canonicalSiteUrl(body.url);
-      const { count: pendingCount, error: pendingError } = await service.from("site_pairings")
-        .select("id", { count: "exact", head: true }).eq("created_by", user.id).eq("status", "pending")
-        .gt("expires_at", new Date().toISOString());
-      if (pendingError) throw new HttpError(500, "pairing_limit_check_failed");
-      if ((pendingCount || 0) >= 5) throw new HttpError(429, "too_many_pending_pairings");
-      const { count: recentCount, error: recentError } = await service.from("site_pairings")
-        .select("id", { count: "exact", head: true }).eq("created_by", user.id)
-        .gte("created_at", new Date(Date.now() - 60 * 60 * 1000).toISOString());
-      if (recentError) throw new HttpError(500, "pairing_limit_check_failed");
-      if ((recentCount || 0) >= 10) throw new HttpError(429, "pairing_rate_limit_exceeded");
-      const { data: existing, error: duplicateError } = await service.from("sites")
-        .select("id").eq("domain", domain).maybeSingle();
-      if (duplicateError) throw new HttpError(500, "site_lookup_failed");
-      if (existing) throw new HttpError(409, "site_already_registered");
-
       const tokenBytes = crypto.getRandomValues(new Uint8Array(24));
       const token = base64url(tokenBytes);
       const expectedTxt = `admin-dashboard-verification=${token}`;
       const tokenHash = await sha256(expectedTxt);
-      const { data: site, error: siteError } = await service.from("sites").insert({
-        organization_id: organizationId, name, site_url: siteUrl, domain,
-        status: "pending_verification", created_by: user.id,
-      }).select("id,organization_id,name,site_url,domain,status,created_at").single();
-      if (siteError?.code === "23505") throw new HttpError(409, "site_already_registered");
-      if (siteError || !site) throw new HttpError(500, "site_create_failed");
-      const { data: pairing, error: pairingError } = await service.from("site_pairings").insert({
-        site_id: site.id, created_by: user.id, token_hash: tokenHash,
-        expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-      }).select("id,expires_at").single();
-      if (pairingError || !pairing) {
-        await service.from("sites").delete().eq("id", site.id);
+      const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+      const { data: created, error: createError } = await service.rpc("create_site_pairing", {
+        p_user_id: user.id,
+        p_organization_id: organizationId,
+        p_name: name,
+        p_site_url: siteUrl,
+        p_domain: domain,
+        p_token_hash: tokenHash,
+        p_expires_at: expiresAt,
+      });
+      if (createError) {
+        if (createError.code === "23505" || createError.message?.includes("site_already_registered")) throw new HttpError(409, "site_already_registered");
+        if (createError.message?.includes("too_many_pending_pairings")) throw new HttpError(429, "too_many_pending_pairings");
+        if (createError.message?.includes("pairing_rate_limit_exceeded")) throw new HttpError(429, "pairing_rate_limit_exceeded");
+        if (createError.code === "42501") throw new HttpError(403, "organization_access_denied");
         throw new HttpError(500, "pairing_create_failed");
       }
-      const { error: siteMemberError } = await service.from("site_memberships").insert({ site_id: site.id, user_id: user.id, role: "owner" });
-      if (siteMemberError) {
-        await service.from("site_pairings").delete().eq("id", pairing.id);
-        await service.from("sites").delete().eq("id", site.id);
-        throw new HttpError(500, "site_membership_create_failed");
-      }
-      await audit(site.organization_id, site.id, user.id, "site.pairing_started", { domain });
+      const site = created?.site;
+      const pairing = created?.pairing;
+      if (!site?.id || !pairing?.id || !pairing?.expires_at) throw new HttpError(500, "pairing_create_failed");
       return json(201, {
         site, pairing: { id: pairing.id, expiresAt: pairing.expires_at,
           dnsRecord: { type: "TXT", name: `_admin-dashboard-challenge.${domain}`, value: expectedTxt } },
@@ -221,10 +199,22 @@ Deno.serve(async (request: Request) => {
         .eq("id", pairingId).eq("created_by", user.id).maybeSingle();
       if (pairingError) throw new HttpError(500, "pairing_lookup_failed");
       if (!pairing) throw new HttpError(404, "pairing_not_found");
-      if (pairing.status !== "pending" || new Date(pairing.expires_at).getTime() < Date.now()) {
+      const site = await requireSite(user.id, pairing.site_id);
+      if (pairing.status === "verified" && ["verified", "connected"].includes(site.status)) {
+        return json(200, { verified: true, site: { id: site.id, domain: site.domain, status: site.status } }, origin);
+      }
+      const recoverVerifiedPairing = pairing.status === "verified" && site.status === "pending_verification";
+      if ((!recoverVerifiedPairing && pairing.status !== "pending") ||
+          (!recoverVerifiedPairing && new Date(pairing.expires_at).getTime() <= Date.now())) {
         throw new HttpError(410, "pairing_expired");
       }
-      const site = await requireSite(user.id, pairing.site_id);
+      if (!["owner", "admin"].includes(site.role)) throw new HttpError(403, "pairing_authority_revoked");
+      await requireOrgRole(user.id, site.organization_id, ["owner", "admin"]);
+      if (recoverVerifiedPairing) {
+        const { data: recovery, error: recoveryError } = await service.rpc("verify_site_pairing", { p_user_id: user.id, p_pairing_id: pairing.id });
+        if (recoveryError || !recovery?.verified) throw new HttpError(500, "pairing_recovery_failed");
+        return json(200, recovery, origin);
+      }
       const dnsUrl = `https://dns.google/resolve?name=${encodeURIComponent(`_admin-dashboard-challenge.${site.domain}`)}&type=TXT`;
       const dnsResponse = await fetch(dnsUrl, { headers: { accept: "application/dns-json" }, signal: AbortSignal.timeout(5000) });
       if (!dnsResponse.ok) throw new HttpError(502, "dns_verification_unavailable");
@@ -238,15 +228,19 @@ Deno.serve(async (request: Request) => {
         }
       }
       if (!verified) throw new HttpError(409, "dns_challenge_not_found");
-      const now = new Date().toISOString();
-      const { error: pairingUpdateError } = await service.from("site_pairings")
-        .update({ status: "verified", verified_at: now }).eq("id", pairing.id).eq("status", "pending");
-      if (pairingUpdateError) throw new HttpError(500, "pairing_update_failed");
-      const { error: siteUpdateError } = await service.from("sites")
-        .update({ status: "verified", verified_at: now, updated_at: now }).eq("id", site.id);
-      if (siteUpdateError) throw new HttpError(500, "site_update_failed");
-      await audit(site.organization_id, site.id, user.id, "site.domain_verified", { domain: site.domain });
-      return json(200, { verified: true, site: { id: site.id, domain: site.domain, status: "verified" } }, origin);
+      const { data: verification, error: verifyError } = await service.rpc("verify_site_pairing", {
+        p_user_id: user.id,
+        p_pairing_id: pairing.id,
+      });
+      if (verifyError) {
+        if (verifyError.code === "42501") throw new HttpError(403, "pairing_authority_revoked");
+        if (verifyError.code === "P0002") throw new HttpError(404, "pairing_not_found");
+        if (verifyError.code === "23505") throw new HttpError(409, "site_already_registered");
+        if (verifyError.message?.includes("pairing_expired")) throw new HttpError(410, "pairing_expired");
+        throw new HttpError(500, "pairing_update_failed");
+      }
+      if (!verification?.verified || !verification?.site) throw new HttpError(500, "pairing_update_failed");
+      return json(200, verification, origin);
     }
 
     const siteRoute = path.match(/^\/sites\/([0-9a-f-]{36})\/(capabilities|health)$/i);

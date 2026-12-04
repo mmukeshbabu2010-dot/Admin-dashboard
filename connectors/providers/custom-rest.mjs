@@ -12,11 +12,30 @@ export function createCustomRestConnector({ baseUrl, allowedHosts, token, routes
   for (const [operation, config] of Object.entries(routes || {})) {
     if (!/^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$/.test(operation)) throw new TypeError("invalid_operation");
     if (!config || !["GET", "POST", "PUT", "PATCH", "DELETE"].includes(config.method)) throw new TypeError("invalid_route_method");
+    const queryParams = config.queryParams || {};
+    if (!queryParams || typeof queryParams !== "object" || Array.isArray(queryParams)) throw new TypeError("invalid_query_mapping");
+    for (const [inputKey, queryKey] of Object.entries(queryParams)) {
+      if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(inputKey) || typeof queryKey !== "string" || !/^[A-Za-z][A-Za-z0-9_.-]*$/.test(queryKey)) throw new TypeError("invalid_query_mapping");
+    }
+    if ((config.method === "GET" || config.method === "DELETE") && config.body !== undefined) throw new TypeError("body_not_supported_for_method");
     if (typeof config.path !== "string" || !config.path.startsWith("/") || config.path.startsWith("//") || /[%?#\\]/.test(config.path) || config.path.split("/").some((part) => part === ".." || part === ".")) throw new TypeError("invalid_fixed_route");
     operations[operation] = async ({ input }) => {
       const basePath = base.pathname.replace(/\/$/, "");
       const url = new URL(basePath + config.path, base.origin);
       if (url.origin !== base.origin || !url.pathname.startsWith(basePath + "/")) throw new TypeError("route_outside_base");
+      if (config.method === "GET" || config.method === "DELETE") {
+        for (const key of Object.keys(input)) {
+          if (!Object.prototype.hasOwnProperty.call(queryParams, key)) throw new TypeError(`query_parameter_not_allowed:${key}`);
+        }
+        for (const [inputKey, queryKey] of Object.entries(queryParams)) {
+          const value = input[inputKey];
+          if (value === undefined || value === null) continue;
+          if (!["string", "number", "boolean"].includes(typeof value)) throw new TypeError(`invalid_query_parameter:${inputKey}`);
+          const text = String(value);
+          if (text.length > 1024) throw new TypeError(`query_parameter_too_long:${inputKey}`);
+          url.searchParams.set(queryKey, text);
+        }
+      }
       const response = await fetchImpl(url, {
         method: config.method,
         redirect: "error",

@@ -54,14 +54,32 @@ export function createBackendConnector({ provider, version = "1", operations, au
     definition.validate(payload);
     const startedAt = Date.now();
     let outcome = "success";
+    let result;
+    let operationError;
     try {
-      return await definition.handler({ actor, site, input: payload });
+      result = await definition.handler({ actor, site, input: payload });
     } catch (error) {
       outcome = "failure";
-      throw error;
-    } finally {
-      await audit({ actorId: actor.id, siteId: site.id, provider, operation, outcome, durationMs: Date.now() - startedAt });
+      operationError = error;
     }
+    try {
+      await audit({ actorId: actor.id, siteId: site.id, provider, operation, outcome, durationMs: Date.now() - startedAt });
+    } catch (auditError) {
+      if (operationError) {
+        const combined = new Error("operation_and_audit_failed", { cause: operationError });
+        combined.auditError = auditError;
+        throw combined;
+      } else {
+        const error = new Error("audit_failed_after_operation");
+        error.code = "AUDIT_FAILED_AFTER_OPERATION";
+        error.operationCommitted = true;
+        error.result = result;
+        error.cause = auditError;
+        throw error;
+      }
+    }
+    if (operationError) throw operationError;
+    return result;
   }
   return Object.freeze({
     provider,

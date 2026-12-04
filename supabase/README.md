@@ -13,6 +13,8 @@ Use this reference only if you choose Supabase for the dashboard's own control p
 
 ## Prerequisites
 
+The migration backfills a starter workspace for existing Auth users who do not yet have one. Apply it to the intended project before enabling sign-ups. Supabase automatically provides `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` to Edge Functions; do not try to set these reserved names with `supabase secrets set`.
+
 - A Supabase project (free-tier availability and limits may change).
 - Supabase CLI.
 - An HTTPS dashboard deployment.
@@ -24,9 +26,6 @@ Use this reference only if you choose Supabase for the dashboard's own control p
 3. Configure server-side secrets:
 
    ```sh
-   supabase secrets set SUPABASE_URL="https://YOUR_PROJECT_REF.supabase.co"
-   supabase secrets set SUPABASE_ANON_KEY="YOUR_PUBLIC_ANON_KEY"
-   supabase secrets set SUPABASE_SERVICE_ROLE_KEY="YOUR_SERVICE_ROLE_KEY"
    supabase secrets set DASHBOARD_ALLOWED_ORIGINS="https://your-dashboard.example"
    ```
 
@@ -46,3 +45,9 @@ Never commit the service-role key. It is not a site-provider key and must not be
 - `GET /sites/:siteId/health` — reports registration/verification state only.
 
 DNS verification proves control of a DNS zone; it does not prove an adapter is installed or enable website editing. The optional control-plane API is not connected to the static dashboard UI yet.
+
+The current browser registry is a local demo scratchpad stored in the browser profile. It is not authenticated, private per user, synchronized, or a verified ownership record. Do not use it for real customer data or shared-browser environments. The Supabase API is the intended authenticated registry when deployed.
+
+## Account offboarding
+
+Before deleting an Auth user through the Supabase Admin API, call the `prepare_user_offboarding` RPC with that user ID and a replacement user ID. The function is restricted to `service_role`, verifies the replacement has the required workspace/site administration membership, transfers creator references and owner roles transactionally, and records the transfer. Only after it succeeds should an operator delete the Auth user. Never delete the last workspace/site owner without a verified replacement.
