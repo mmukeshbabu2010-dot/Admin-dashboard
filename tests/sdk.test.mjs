@@ -49,5 +49,7 @@ test("site registry generates unique IDs even if the random source collides", ()
   const first = window.SiteRegistry.add({ name: "Site one", url: "https://one.example" });
   const second = window.SiteRegistry.add({ name: "Site two", url: "https://two.example" });
   assert.notEqual(first.id, second.id);
+  assert.equal(first.provider, "custom");
   assert.equal(window.SiteRegistry.list().length, 2);
+  assert.throws(() => window.SiteRegistry.add({ name: "Invalid provider", url: "https://three.example", provider: "random-db" }), /supported backend provider/);
 });

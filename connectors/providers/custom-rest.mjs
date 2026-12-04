@@ -1,0 +1,32 @@
+import { createBackendConnector } from "../core.mjs";
+
+/** Fixed-origin custom REST driver. Base URL and routes are trusted server config, never request input. */
+export function createCustomRestConnector({ baseUrl, allowedHosts, token, routes, authorize, audit, fetchImpl = fetch }) {
+  const base = new URL(baseUrl);
+  const hostAllowlist = new Set((allowedHosts || []).map((host) => String(host).toLowerCase()));
+  if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash || !hostAllowlist.has(base.hostname.toLowerCase())) {
+    throw new TypeError("baseUrl must be HTTPS and its hostname must be explicitly allowlisted");
+  }
+  if (typeof token !== "string" || !token) throw new TypeError("server-side API token required");
+  const operations = {};
+  for (const [operation, config] of Object.entries(routes || {})) {
+    if (!/^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$/.test(operation)) throw new TypeError("invalid_operation");
+    if (!config || !["GET", "POST", "PUT", "PATCH", "DELETE"].includes(config.method)) throw new TypeError("invalid_route_method");
+    if (typeof config.path !== "string" || !config.path.startsWith("/") || config.path.startsWith("//") || /[%?#\\]/.test(config.path) || config.path.split("/").some((part) => part === ".." || part === ".")) throw new TypeError("invalid_fixed_route");
+    operations[operation] = async ({ input }) => {
+      const basePath = base.pathname.replace(/\/$/, "");
+      const url = new URL(basePath + config.path, base.origin);
+      if (url.origin !== base.origin || !url.pathname.startsWith(basePath + "/")) throw new TypeError("route_outside_base");
+      const response = await fetchImpl(url, {
+        method: config.method,
+        redirect: "error",
+        headers: { "authorization": `Bearer ${token}`, "content-type": "application/json", "accept": "application/json" },
+        ...(config.method === "GET" || config.method === "DELETE" ? {} : { body: JSON.stringify(input) }),
+      });
+      if (!response.ok) { const error = new Error(`upstream_error_${response.status}`); error.status = 502; throw error; }
+      if (response.status === 204) return null;
+      return await response.json();
+    };
+  }
+  return createBackendConnector({ provider: "custom-rest", operations, authorize, audit });
+}

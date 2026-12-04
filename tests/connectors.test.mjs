@@ -1,0 +1,100 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createBackendConnector } from "../connectors/core.mjs";
+import { createSupabaseConnector } from "../connectors/providers/supabase.mjs";
+import { createFirebaseConnector } from "../connectors/providers/firebase-admin.mjs";
+import { createCloudflareD1Connector } from "../connectors/providers/cloudflare-d1.mjs";
+import { createCustomRestConnector } from "../connectors/providers/custom-rest.mjs";
+
+const actor = { id: "user_1" };
+const site = { id: "site_1" };
+
+test("provider-neutral connector exposes only configured capabilities", () => {
+  const connector = createBackendConnector({ provider: "test-provider", operations: { "pages.list": async () => [] }, authorize: async () => true });
+  assert.deepEqual(connector.capabilities, ["pages.list"]);
+  assert.equal(connector.supports("orders.refund"), false);
+});
+
+test("connector requires actor/site scope and denies unauthorized operations", async () => {
+  const connector = createBackendConnector({ provider: "test-provider", operations: { "pages.delete": async () => true }, authorize: async () => false });
+  await assert.rejects(connector.execute({ actor, site, operation: "pages.delete" }), { status: 403 });
+  await assert.rejects(connector.execute({ actor, site: null, operation: "pages.delete" }), { status: 401 });
+  await assert.rejects(connector.execute({ actor, site, operation: "orders.refund" }), { status: 404 });
+});
+
+test("connector audits actor, site and operation without recording payloads", async () => {
+  const events = [];
+  const connector = createBackendConnector({ provider: "test-provider", operations: { "pages.list": async ({ input }) => input.limit }, authorize: async () => true, audit: async (event) => events.push(event) });
+  assert.equal(await connector.execute({ actor, site, operation: "pages.list", input: { limit: 12 } }), 12);
+  assert.equal(events[0].actorId, actor.id);
+  assert.equal(events[0].siteId, site.id);
+  assert.equal(events[0].operation, "pages.list");
+  assert.equal("input" in events[0], false);
+});
+
+test("Supabase connector uses only configured table and writable fields", async () => {
+  const calls = [];
+  const query = {
+    select(fields) { calls.push(["select", fields]); return this; },
+    limit(n) { calls.push(["limit", n]); return Promise.resolve({ data: [{ id: "p1", title: "A" }], error: null }); },
+    insert(data) { calls.push(["insert", data]); return this; },
+    single() { return Promise.resolve({ data: { id: "p2", title: "B" }, error: null }); },
+  };
+  const client = { from(table) { calls.push(["from", table]); return Object.create(query); } };
+  const connector = createSupabaseConnector({ client, resources: { pages: { table: "pages", fields: ["id", "title"], writableFields: ["title"], operations: ["list", "create"] } }, authorize: async () => true });
+  assert.deepEqual(await connector.execute({ actor, site, operation: "pages.list", input: { limit: 10 } }), [{ id: "p1", title: "A" }]);
+  await assert.rejects(connector.execute({ actor, site, operation: "pages.create", input: { title: "B", admin: true } }), /field_not_allowed/);
+  assert.equal(calls.some(([kind, value]) => kind === "from" && value === "pages"), true);
+  assert.equal(calls.some(([kind, value]) => kind === "from" && value === "admin"), false);
+});
+
+test("Firebase connector uses a configured Firestore collection", async () => {
+  const calls = [];
+  const collection = { limit: (n) => ({ get: async () => ({ docs: [{ id: "p1", data: () => ({ title: "A", hidden: "x" }) }] }) }) };
+  const firestore = { collection(name) { calls.push(name); return collection; } };
+  const connector = createFirebaseConnector({ firestore, resources: { pages: { collection: "pages", fields: ["title"], operations: ["list"] } }, authorize: async () => true });
+  assert.deepEqual(await connector.execute({ actor, site, operation: "pages.list", input: { limit: 5 } }), [{ id: "p1", title: "A" }]);
+  assert.deepEqual(calls, ["pages"]);
+});
+
+test("Cloudflare D1 binds user values and restricts identifiers to configuration", async () => {
+  const calls = [];
+  const database = { prepare(sql) { calls.push(sql); return { bind(...values) { calls.push(values); return { all: async () => ({ results: [{ id: "p1" }] }) }; } }; } };
+  const connector = createCloudflareD1Connector({ database, resources: { pages: { table: "pages", fields: ["id", "title"], operations: ["list"] } }, authorize: async () => true });
+  assert.deepEqual(await connector.execute({ actor, site, operation: "pages.list", input: { limit: 9 } }), [{ id: "p1" }]);
+  assert.equal(calls[0], "SELECT id, title FROM pages LIMIT ?");
+  assert.deepEqual(calls[1], [9]);
+  assert.throws(() => createCloudflareD1Connector({ database, resources: { pages: { table: "pages; DROP TABLE users", fields: ["id"] } }, authorize: async () => true }), /invalid_identifier/);
+});
+
+test("custom REST connector uses a fixed configured HTTPS origin and route", async () => {
+  const seen = [];
+  const connector = createCustomRestConnector({ baseUrl: "https://api.example.test/v1", allowedHosts: ["api.example.test"], token: "server-secret", routes: { "pages.list": { method: "GET", path: "/pages" } }, authorize: async () => true, fetchImpl: async (url, init) => { seen.push([String(url), init]); return new Response(JSON.stringify([{ id: "p1" }]), { status: 200 }); } });
+  assert.deepEqual(await connector.execute({ actor, site, operation: "pages.list", input: {} }), [{ id: "p1" }]);
+  assert.equal(seen[0][0], "https://api.example.test/v1/pages");
+  assert.equal(seen[0][1].headers.authorization, "Bearer server-secret");
+  assert.throws(() => createCustomRestConnector({ baseUrl: "https://api.example.test/v1", allowedHosts: ["api.example.test"], token: "x", routes: { "pages.list": { method: "GET", path: "/%2e%2e/admin" } }, authorize: async () => true }), /invalid_fixed_route/);
+});
+
+
+test("connector checks authorization before inspecting request payload", async () => {
+  let validationRan = false;
+  const connector = createBackendConnector({
+    provider: "test-provider",
+    operations: { "pages.update": { validate() { validationRan = true; }, handler: async () => true } },
+    authorize: async () => false,
+  });
+  await assert.rejects(connector.execute({ actor, site, operation: "pages.update", input: { title: "x" } }), { status: 403 });
+  assert.equal(validationRan, false);
+});
+
+test("connector rejects nested prototype keys in untrusted input", async () => {
+  const connector = createBackendConnector({ provider: "test-provider", operations: { "pages.update": async () => true }, authorize: async () => true });
+  const input = JSON.parse('{"metadata":{"__proto__":{"admin":true}}}');
+  await assert.rejects(connector.execute({ actor, site, operation: "pages.update", input }), /invalid_input_key/);
+});
+
+
+test("custom REST driver refuses hosts not in the server allowlist", () => {
+  assert.throws(() => createCustomRestConnector({ baseUrl: "https://untrusted.example", allowedHosts: ["api.example.test"], token: "x", routes: {}, authorize: async () => true }), /allowlisted/);
+});

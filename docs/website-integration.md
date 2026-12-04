@@ -1,69 +1,95 @@
-# Website Integration Guide
+# Website Integration Guide — Bring Your Own Backend
 
-The dashboard is a separate application. A website owner independently installs and configures an adapter in the website's own server-side codebase. This project does not inject dashboard code into customer websites.
+The dashboard is a separate application. Each website owner independently connects the backend already used by that website. A single dashboard account may connect multiple websites that use different providers. No website is forced to migrate to Supabase or any other provider.
 
 ## Architecture
 
 ```text
-Dashboard UI (standalone)
-  | Supabase Auth access token
-  v
-Supabase Edge Function
-  | verify identity + organization/site membership
-  v
-Postgres (RLS, site registry, audit records)
-
-Future: Edge Function -> signed adapter protocol -> website owner's services
+Dashboard (standalone)
+  | provider-neutral capabilities and operation contract
+  +--> Site A adapter --> Site A's Supabase project
+  +--> Site B adapter --> Site B's Firebase / Firestore
+  +--> Site C adapter --> Site C's Cloudflare Worker bindings
+  +--> Site D adapter --> Custom REST / self-hosted backend
 ```
 
-The browser must never call an arbitrary host supplied by a user. A registered `siteId` is opaque; the server maps it to a configured adapter. A URL, category, repository name or successful DNS challenge is not proof that an adapter is installed.
+The backend is selected **per website**, not globally. The dashboard does not directly connect to a database from browser JavaScript. Each website's own server-side adapter owns the provider SDK client and credentials, checks the actor's access to that site, and exposes only explicitly configured operations.
 
-## Backend currently implemented
+## Supported reference connector drivers
 
-Deploy the migration and `dashboard-api` Edge Function using [`../supabase/README.md`](../supabase/README.md).
-
-| Method | Route | Status |
+| Backend | Included driver | What it currently maps |
 |---|---|---|
-| `GET` | `/organizations` | Implemented: list workspaces for the signed-in user |
-| `GET` | `/sites` | Implemented: list sites for the signed-in user |
-| `POST` | `/pairings` | Implemented: create pending site + DNS TXT challenge |
-| `POST` | `/pairings/:pairingId/verify` | Implemented: verify DNS TXT ownership |
-| `GET` | `/sites/:siteId/capabilities` | Implemented: returns empty capabilities until adapter handshake exists |
-| `GET` | `/sites/:siteId/health` | Implemented: returns registration/connection state only |
-| `GET` | `/sites/:siteId/pages` | Not implemented |
-| `PATCH` | `/sites/:siteId/pages/:pageId` | Not implemented |
-| `GET` | `/sites/:siteId/orders` | Not implemented |
-| `POST` | `/sites/:siteId/publish` | Not implemented |
+| Supabase | `connectors/providers/supabase.mjs` | Configured Postgres tables and selected fields through a server-created Supabase JS client |
+| Firebase | `connectors/providers/firebase-admin.mjs` | Configured Firestore collections and selected fields through Firebase Admin |
+| Cloudflare | `connectors/providers/cloudflare-d1.mjs` | Configured D1 tables using prepared statements |
+| Any custom backend | `connectors/providers/custom-rest.mjs` | Fixed-origin HTTPS routes configured on the server |
+| Other/self-hosted | `connectors/core.mjs` contract | Implement a provider driver and expose the same capability/operation contract |
 
-All routes require `Authorization: Bearer <Supabase access token>`. The function verifies the token and checks organization and site membership before using its service-role database client.
+Cloudflare Workers can also expose KV and R2 bindings; dedicated KV/R2 drivers are future additions. The included Cloudflare driver is specifically for D1. Do not assume every provider service is already implemented.
 
-## Domain pairing
+## How a site owner connects a backend
 
-1. Create a Supabase Auth account. A starter workspace is created by the database trigger.
-2. Call `GET /organizations` to obtain the workspace ID.
-3. Call `POST /pairings` with `{ "organizationId": "...", "name": "My site", "url": "https://example.com" }`.
-4. Add the returned TXT record at `_admin-dashboard-challenge.example.com` exactly as returned.
-5. Call `POST /pairings/:pairingId/verify` after DNS propagation.
+1. Register the website and select its backend provider in the future dashboard connection flow. This UI flow is not implemented yet.
+2. In that website's server-side codebase, create the provider SDK client/bindings using the owner's own credentials.
+3. Add a server-side connector using the relevant driver and explicit resource mappings (table/collection names, readable fields, writable fields and allowed operations).
+4. Implement `authorize(actor, site, operation)` using the website's real identity and role model. Never trust an actor ID, tenant ID or role supplied only in the request body.
+5. Mount the adapter behind HTTPS and authenticate dashboard-to-adapter requests. Use signed, short-lived requests with replay protection when the production transport is implemented.
+6. Report only the capabilities actually supported by the configured backend and adapter.
 
-The challenge expires after 15 minutes. Only public HTTPS domains are accepted. DNS verification proves control of the DNS zone; it does not verify adapter installation or enable editing.
+## Minimal connector example
 
-## Adapter contract (future)
+```js
+import { createSupabaseConnector } from "./connectors/providers/supabase.mjs";
+import { createClient } from "@supabase/supabase-js";
 
-A production adapter protocol still needs to be designed and implemented. It must include:
+// Run only in the website owner's server runtime.
+const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
+const connector = createSupabaseConnector({
+  client: supabase,
+  resources: {
+    pages: {
+      table: "pages",
+      idField: "id",
+      fields: ["id", "title", "slug", "published"],
+      writableFields: ["title", "slug", "published"],
+      operations: ["list", "get", "create", "update"]
+    }
+  },
+  authorize: async (actor, site, operation) => {
+    // Replace with checks against your actual user/site membership system.
+    return Boolean(actor.id && site.id && operation.startsWith("pages."));
+  },
+  audit: async (event) => {
+    // Send metadata to your server-side audit logger; never log credentials.
+    console.info("dashboard operation", event);
+  }
+});
+```
 
-- A one-time, authenticated pairing/handshake after DNS verification.
-- Per-site adapter credentials generated server-side and stored in a secrets vault.
-- Request signing, timestamps/nonces, replay protection and key rotation.
-- An operation allowlist with per-site capability checks and role checks.
-- Bounded request sizes/timeouts, idempotency keys and audit events.
-- No browser-supplied upstream URLs and no generic HTTP proxy.
+The example authorization callback above is illustrative only; production code must verify the actor's actual membership and permission for the specific site and operation. Never use a broad `startsWith` check as the only production authorization rule.
 
-The current `examples/node-adapter/handler.mjs` is a framework-neutral example for the two read-only adapter endpoints (`capabilities` and `health`). It is not yet the signed production protocol and must not be used to expose write operations.
+## Connector contract
 
-## Capability naming
+`createBackendConnector` exposes:
 
-Use stable namespaced keys such as `pages.read`, `pages.update`, `media.upload`, `products.update`, `orders.read`, `orders.refund`, `analytics.read` and `deployments.publish`. Advertise only capabilities the adapter genuinely supports. The server must enforce each operation; a UI flag is never authorization.
+- `provider` and `version` metadata.
+- `capabilities`, the exact operation names registered by the adapter.
+- `supports(operation)` for capability discovery.
+- `execute({ actor, site, operation, input })`, which requires an authenticated actor and resolved site, rejects unregistered operations, invokes the authorization hook, validates bounded JSON input and emits an audit metadata event.
 
-## Current UI limitation
+Operations use namespaced identifiers such as `pages.list`, `pages.update`, `media.upload`, `orders.read` or `deployments.publish`. Every write operation must have an explicit allowlist and server-side authorization. A capability shown in the UI is never a permission grant by itself.
 
-The static dashboard preview is not yet wired to Supabase Auth or the Edge Function. Its website list is stored in the current browser only. Use the backend API directly for backend testing; do not mistake a local preview entry or verified DNS record for a connected, manageable website.
+## Custom REST backend
+
+The custom REST driver is configured with a fixed HTTPS `baseUrl`, an explicit hostname `allowedHosts` list, a server-held token and a static map of operation-to-method/path. It rejects unapproved hosts, unsafe paths and redirects. Request input cannot select an upstream host or arbitrary route. If your API has a different auth mechanism, implement a custom driver using `connectors/core.mjs` instead.
+
+## Optional Supabase control plane
+
+The `supabase/` directory contains one optional way to host dashboard workspace/site metadata and identity. It is not required for a site whose own backend is Firebase, Cloudflare or custom REST. See [`../supabase/README.md`](../supabase/README.md).
+
+## Current limitations
+
+- The static dashboard UI is not yet connected to the connector registry or a provider setup wizard.
+- Provider drivers are server-side libraries; they are not one-click cloud integrations and do not create provider credentials.
+- The current Node HTTP example remains read-only for health/capabilities; a production signed handshake and operation transport still need implementation.
+- No provider credential should be entered into the static browser preview.

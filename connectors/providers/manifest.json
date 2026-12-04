@@ -1,0 +1,52 @@
+{
+  "model": "per-site-backend",
+  "principle": "Bring your own backend; no global provider lock-in",
+  "providers": [
+    {
+      "id": "supabase",
+      "label": "Supabase",
+      "driver": "./supabase.mjs",
+      "status": "reference-driver",
+      "services": [
+        "Postgres via configured tables",
+        "Supabase JS server client"
+      ]
+    },
+    {
+      "id": "firebase",
+      "label": "Firebase",
+      "driver": "./firebase-admin.mjs",
+      "status": "reference-driver",
+      "services": [
+        "Firestore via Firebase Admin"
+      ]
+    },
+    {
+      "id": "cloudflare-d1",
+      "label": "Cloudflare Workers + D1",
+      "driver": "./cloudflare-d1.mjs",
+      "status": "reference-driver",
+      "services": [
+        "D1 database binding"
+      ]
+    },
+    {
+      "id": "custom-rest",
+      "label": "Custom REST API",
+      "driver": "./custom-rest.mjs",
+      "status": "reference-driver",
+      "services": [
+        "Fixed-origin HTTPS routes"
+      ]
+    },
+    {
+      "id": "custom",
+      "label": "Self-hosted / other backend",
+      "driver": "../core.mjs",
+      "status": "connector-contract",
+      "services": [
+        "Implement a provider driver"
+      ]
+    }
+  ]
+}

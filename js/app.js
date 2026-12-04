@@ -363,12 +363,14 @@
     const cards = sites.map((site) => {
       const host = new URL(site.url).hostname;
       const repo = site.repo ? '<p class="site-repo">' + icon("github", 13) + '<span>' + esc(site.repo) + '</span></p>' : '<p class="site-repo muted">No repository linked yet</p>';
+      const providerLabels = { supabase: "Supabase", firebase: "Firebase", "cloudflare-d1": "Cloudflare D1", "custom-rest": "Custom REST API", custom: "Self-hosted / Other" };
+      const providerLabel = providerLabels[site.provider] || providerLabels.custom;
       return '<article class="site-card">'
         + '<div class="site-card-top"><span class="site-mark">' + icon(site.category === "Store" ? "shopping-bag" : site.category === "Education" ? "book-open" : "globe", 20) + '</span>'
         + '<span class="status warn">Integration needed</span></div>'
         + '<div class="site-card-title"><h2>' + esc(site.name) + '</h2><span class="site-category">' + esc(site.category || "Other") + '</span></div>'
         + '<p class="site-url">' + esc(host) + '</p>' + repo
-        + '<div class="site-capabilities"><span>Content</span><span>Settings</span><span>Publishing</span></div>'
+        + '<div class="site-capabilities"><span>Backend: ' + esc(providerLabel) + '</span></div>'
         + '<p class="site-note">Website registered. Editing and publishing become available after a secure site adapter is installed.</p>'
         + '<div class="site-card-actions"><a class="btn" href="' + esc(site.url) + '" target="_blank" rel="noopener noreferrer">Open website ' + icon("external-link", 13) + '</a>'
         + '<button class="btn primary" data-act="site-guide" data-site="' + esc(site.id) + '">Set up control</button>'
@@ -378,7 +380,7 @@
     const emptyState = sites.length ? '' : '<div class="empty"><span class="empty-icon">' + icon("globe") + '</span><p><strong>No websites connected yet.</strong></p><p>Add a website to begin its integration setup. This dashboard starts clean for every owner.</p></div>';
     return '<div class="sites-intro"><div><p class="eyebrow">UNIVERSAL WEBSITE MANAGEMENT</p><h2>One dashboard. Any website.</h2><p>Connect websites you own or are authorised to administer. Each one brings its own secure adapter and supported capabilities.</p></div>'
       + '<button class="btn primary" data-act="site-add">' + icon("plus", 15) + ' Add website</button></div>'
-      + '<div class="site-security-note">' + icon("shield-check", 17) + '<span><strong>Secure by design</strong> — website entries are stored in this browser only. The Supabase pairing API is not wired into this screen yet; credentials and provider secrets belong on the website server.</span></div>'
+      + '<div class="site-security-note">' + icon("shield-check", 17) + '<span><strong>Secure by design</strong> — website entries are stored in this browser only. Provider pairing is not wired into this screen yet; credentials and provider secrets belong on each website server.</span></div>'
       + (SETTINGS.demoMode ? '<div class="site-security-note site-warning">' + icon("alert", 17) + '<span><strong>Demo mode is active.</strong> Demo sign-in is not real authentication. Do not connect live write-capable adapters until real server-side authentication and site-level authorization are configured.</span></div>' : '')
       + emptyState + (sites.length ? '<div class="site-grid">' + cards + '</div>' : '')
       + '<section class="panel site-next"><div class="panel-head"><h2>How integration works</h2><span class="status neutral">Adapter-based</span></div><div class="panel-body"><div class="site-steps">'
@@ -395,9 +397,10 @@
       + '<div class="modal-head"><h2 class="modal-title" id="modal-title">Add a website</h2><button class="icon-btn" data-act="close" aria-label="Close">' + icon("close", 16) + '</button></div>'
       + '<form data-form="site-connect"><div class="modal-body"><div class="field"><label class="field-label" for="site-connect-name">Website name</label><input id="site-connect-name" name="name" required maxlength="80" placeholder="My website"></div>'
       + '<div class="field"><label class="field-label" for="site-connect-url">Public URL</label><input id="site-connect-url" name="url" type="url" required placeholder="https://example.com"></div>'
+      + '<div class="field"><label class="field-label" for="site-connect-provider">Website backend</label><select id="site-connect-provider" name="provider" required><option value="" selected disabled>Choose a backend</option><option value="supabase">Supabase</option><option value="firebase">Firebase / Firestore</option><option value="cloudflare-d1">Cloudflare Workers / D1</option><option value="custom-rest">Custom REST API</option><option value="custom">Self-hosted / Other</option></select><p class="hint">Choose the backend this website already uses. Different websites can use different providers.</p></div>'
       + '<div class="field"><label class="field-label" for="site-connect-category">Website type</label><select id="site-connect-category" name="category"><option>Portfolio</option><option>Store</option><option>Education</option><option>Business</option><option>Blog</option><option>Other</option></select></div>'
       + '<div class="field"><label class="field-label" for="site-connect-repo">GitHub repository (optional)</label><input id="site-connect-repo" name="repo" placeholder="owner/repository"></div>'
-      + '<p class="hint">This registers the site only. Do not paste API keys, passwords or deployment tokens here.</p></div>'
+      + '<p class="hint">This saves the website and provider choice in this browser only. It does not connect the backend. Never paste API keys, passwords or deployment tokens here.</p></div>'
       + '<div class="modal-foot"><button type="button" class="btn" data-act="close">Cancel</button><button type="submit" class="btn primary">Register website</button></div></form></div></div>';
     document.body.insertAdjacentHTML("beforeend", modal);
     focusFirstIn($("[data-overlay]"));
@@ -407,12 +410,14 @@
     const site = SiteRegistry.list().find((item) => item.id === id);
     if (!site) return;
     modalTrigger = document.activeElement;
-    const details = ["Verify ownership and the dashboard user's permissions", "Install the integration SDK in the website project", "Implement a server-side adapter for the website actual backend", "Expose only the capabilities this integration can safely support", "Test authorization, audit logging and publish confirmations"];
+    const providerLabels = { supabase: "Supabase", firebase: "Firebase / Firestore", "cloudflare-d1": "Cloudflare Workers / D1", "custom-rest": "Custom REST API", custom: "Self-hosted / Other" };
+    const providerLabel = providerLabels[site.provider] || providerLabels.custom;
+    const details = ["Confirm ownership and the dashboard user's permissions", "Create the provider SDK client or binding on the website server", "Install the matching server-side connector for " + providerLabel, "Map only approved resources, fields and operations", "Test authorization, audit logging and failure handling"];
     const list = details.map((item) => '<li>' + esc(item) + '</li>').join("");
     const modal = '<div class="overlay" data-overlay><div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">'
       + '<div class="modal-head"><h2 class="modal-title" id="modal-title">Connect ' + esc(site.name) + '</h2><button class="icon-btn" data-act="close" aria-label="Close">' + icon("close", 16) + '</button></div>'
       + '<div class="modal-body"><p><strong>' + esc(site.url) + '</strong></p><span class="status warn">Not connected for editing</span>'
-      + '<p class="hint">This website is registered but not connected. Add the SDK and implement its adapter in the website codebase. The dashboard does not inject code into the site or gain access from its public URL.</p>'
+      + '<p class="hint">The provider choice is only local setup metadata. This website is not connected yet. Add the matching connector and adapter in the website server codebase. The dashboard does not inject code into the site or gain access from its public URL.</p>'
       + '<h3 class="site-guide-heading">Integration checklist</h3><ul class="site-guide-list">' + list + '</ul>'
       + '<div class="site-security-note compact">' + icon("lock", 16) + '<span>Keep provider tokens on the server. Never place them in <code>js/config.js</code>, browser storage or public source files.</span></div></div>'
       + '<div class="modal-foot"><a class="link" href="https://github.com/mmukeshbabu2010-dot/Admin-dashboard/blob/main/docs/website-integration.md" target="_blank" rel="noopener noreferrer">Integration guide</a><button class="btn primary" data-act="close">Got it</button></div>'

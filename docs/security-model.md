@@ -1,43 +1,51 @@
-# Security Model and Current Implementation
+# Security Model — Provider-Neutral, Per-Site Backends
 
-The dashboard is a control plane for customer-owned websites. Every workspace and connected site is a separate authorization boundary.
+The dashboard is a control plane for independently owned websites. Each website may use a different backend provider. Provider choice does not weaken the authorization boundary: every operation must be authenticated, scoped to one site, authorized server-side and audited.
 
-## Implemented in this repository
+## Trust boundaries
 
-- Supabase Auth access tokens are verified by the Edge Function.
-- Organizations, organization memberships, sites and site memberships are represented in Postgres.
-- New accounts receive a starter workspace through an Auth trigger.
-- Authenticated users can read only their own membership-scoped records through RLS.
-- Client-side direct mutations are revoked; the Edge Function performs privileged writes after checking the actor's workspace and site membership.
-- Site ownership is checked with a DNS TXT challenge. Only public HTTPS hostnames are accepted.
-- Pairing token hashes, not plaintext tokens, are stored in Postgres.
-- Audit rows record pairing start and domain verification events.
-- The Node adapter example validates capability names and boolean values and returns generic errors.
-- The browser SDK rejects external paths and traversal segments.
-- The legacy generic API bearer token, when used, is kept in `sessionStorage` for the current tab rather than persistent `localStorage`; this does not protect it from same-origin script/XSS access.
+- Dashboard browser: untrusted. It may display capabilities and send requests, but it must never hold provider-admin credentials.
+- Website adapter: trusted server component owned/deployed by the website owner. It authenticates the dashboard request, resolves the actor and site, applies permissions, and invokes the configured provider driver.
+- Provider backend: the owner's existing Supabase, Firebase, Cloudflare or custom service. Its credentials remain in that owner's server secret store.
+- Optional dashboard control plane: stores workspace/site metadata and identity if the operator chooses one. The Supabase implementation in this repo is optional, not mandatory.
+
+## Implemented connector safeguards
+
+- A common provider-neutral operation contract with a finite operation registry.
+- Actor and resolved-site context required for execution.
+- Operation-level authorization hook before handlers run.
+- Bounded JSON input and rejection of unregistered operations.
+- Audit metadata includes actor, site, provider, operation, outcome and duration; input payloads and secrets are not included.
+- Supabase/Firebase/Cloudflare drivers use server-supplied SDK clients/bindings and explicit resource/field maps.
+- D1 identifiers are validated and values are passed through prepared-statement bindings.
+- Custom REST routes use a fixed configured HTTPS origin, static route map, server-side token and redirect rejection. Request data cannot choose a host or arbitrary path.
 
 ## Not yet implemented
 
-- The static dashboard UI is not wired to Supabase Auth or the Edge Function.
-- Browser-local site entries are not cloud registrations.
-- Domain verification does not confirm that a compatible adapter is installed.
-- There is no signed adapter handshake, adapter credential vault, upstream dispatch protocol, per-operation capability authorization, or production module writes.
-- The Edge Function has no application-level distributed rate limiter yet; add gateway-level limits before public launch.
-- No production deployment, penetration test, cross-tenant integration test or independent review has been completed.
+- Dashboard UI provider-connection wizard and secure connection storage.
+- Production dashboard-to-site signed handshake, short-lived per-site credentials, nonce/replay protection and key rotation.
+- Full HTTP operation transport connecting the browser dashboard to provider drivers.
+- Provider-specific OAuth onboarding, Cloudflare KV/R2 drivers and provider credential rotation UI.
+- Production deployment, penetration testing and cross-tenant end-to-end tests.
 
-## Required controls
+## Required production controls
 
-1. **Tenant isolation:** every site belongs to one organization; every request checks organization and site membership. Never trust tenant or owner IDs from the browser.
-2. **Authentication:** verify access tokens server-side; configure short sessions, refresh-token rotation and MFA where appropriate.
-3. **Authorization:** enforce role, site membership and operation capability on the server for every request. UI visibility is never authorization.
-4. **Secrets:** provider credentials and adapter secrets must remain in server-side secret storage. Never expose service-role keys or provider tokens to JavaScript, local storage, logs or error responses.
-5. **Network safety:** map opaque site IDs to server-owned adapter configurations. Reject arbitrary target URLs, unsafe redirects, private-network destinations and unapproved hosts.
-6. **Browser protections:** configure an explicit CORS origin allowlist, CSRF protection for cookie-authenticated writes, secure cookies, CSP and rate limiting.
-7. **Input validation:** validate schemas, identifiers, field allowlists, MIME types, file sizes and content before forwarding.
-8. **Auditability:** record actor, organization, site, action, timestamp, request ID and result. Avoid logging secrets or sensitive payloads.
-9. **High-impact actions:** require explicit confirmation and stronger permission for deletion, refunds, account changes and production publishing.
-10. **Reliability:** use idempotency keys for retryable writes, bounded timeouts, safe retries and clear partial-failure reporting.
+1. **Authentication:** verify the dashboard user and the adapter request server-side. Never trust a user ID or role sent in JSON.
+2. **Tenant/site isolation:** resolve site IDs to server-owned adapter configuration; verify membership on every request.
+3. **Authorization:** check exact role and operation capability for every read/write. Do not use UI visibility or broad prefix matching as authorization.
+4. **Secrets:** provider keys, Supabase service-role keys, Firebase Admin credentials and Cloudflare API tokens stay in server-side secret storage. Never place them in browser JavaScript, local/session storage, URLs or logs.
+5. **Network safety:** no arbitrary URL proxy. Use configured provider clients and fixed route maps; reject private-network targets, unsafe redirects and unapproved destinations.
+6. **Request integrity:** sign adapter requests; include timestamp, nonce and site scope; reject replays; rotate credentials.
+7. **Input safety:** validate schemas, field allowlists, identifiers, MIME types and payload sizes. Use prepared statements for SQL values and validated identifiers for SQL names.
+8. **Browser protections:** explicit CORS allowlist, CSRF defenses for cookie writes, secure cookies, CSP and rate limiting.
+9. **Auditability:** record actor, site, provider, operation, request ID, result and timestamp without logging secrets or sensitive payloads.
+10. **High-impact actions:** require elevated permissions and explicit confirmation for deletion, refunds, account changes and production publishing.
+11. **Reliability:** use idempotency keys for writes, bounded timeouts, safe retries and clear partial-failure reporting.
+
+## Optional Supabase control plane
+
+The included Supabase migration and Edge Function are one optional implementation for dashboard identity and workspace/site metadata. They are not required for the provider connector layer or for customer sites to keep their existing backend. If deployed, its service-role key remains server-only and its RLS policies must be independently tested.
 
 ## Demo warning
 
-The current dashboard includes demo authentication and browser-local sample data. These are for interface exploration only. They do not provide real identity, tenant isolation, secure session management or production-grade authorization. The new Supabase backend is not yet connected to the static UI and does not make demo mode production-safe.
+The current dashboard preview still uses demo authentication and browser-local sample data. The connector libraries do not make demo mode production-safe. Do not connect real provider credentials to the static preview.
