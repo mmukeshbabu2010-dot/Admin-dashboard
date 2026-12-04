@@ -1,253 +1,69 @@
-# Admin Dashboard Template
+# Universal Admin Dashboard
 
-A config-driven admin panel you can point at **any** platform — e-commerce, portfolio, SaaS, internal tools — by editing a single file. No framework, no build step, no dependencies.
+A standalone, reusable website administration platform. Website owners independently connect their own website backends. The dashboard is not injected automatically into customer websites.
 
-Open `index.html` and it runs. Change `js/config.js` and it becomes yours.
+## Core principle: Bring Your Own Backend (BYOB)
 
-**Live demo:** https://mmukeshbabu2010-dot.github.io/Admin-dashboard/
+**There is no mandatory database or backend provider.** Each website connection can use its own backend and connector. One owner may manage a Supabase-backed store, a Firebase-backed app and a Cloudflare Workers site from the same dashboard, provided each site has a compatible server-side adapter.
 
----
+```text
+Standalone Dashboard
+  | provider-neutral dashboard API / capability contract
+  +---- Site A adapter -> owner's Supabase project
+  +---- Site B adapter -> owner's Firebase project
+  +---- Site C adapter -> owner's Cloudflare Worker (D1 / KV / R2 bindings)
+  +---- Site D adapter -> owner's custom or self-hosted API
 
-## What's inside
-
-- **Overview** — revenue (paid orders only), orders, users and open tickets, a six-month revenue chart, status breakdown and recent orders
-- **Analytics** — top posts and products, category breakdowns, engagement and sales summaries computed from your live data
-- **CRUD tables** — search, sort (mouse or keyboard), paginate, create, edit and delete records
-- **Site & portfolio editor** — change brand name, tagline, logo text, accent, currency and live-site details from Settings; saved to this browser (and synced to your API in live mode)
-- **Login screen** — demo bypass or a real token login against your API (or no login at all with `auth.type: "none"`)
-- **Settings screen** — connection summary, API token, connection test, demo reset
-- **Light, precise interface** — hairline borders, restrained accent, real SVG icons, responsive down to phone width
-- **Demo mode** — works with sample data before you have a backend
-
-Everything runs in the browser. There is no server to deploy.
-
----
-
-## Quick start
-
-**Option A — just open it**
-Download the repo, open `index.html` in a browser. Demo mode is on by default.
-
-**Option B — clone it**
-
-```bash
-git clone https://github.com/mmukeshbabu2010-dot/Admin-dashboard.git
-cd Admin-dashboard
-python3 -m http.server 8080
+Each adapter authenticates the actor, checks site permissions and exposes only configured operations.
 ```
 
-Then visit `http://localhost:8080`.
+The dashboard does not need to own or migrate the customer's database. Provider SDKs, service credentials and privileged keys stay on the website owner's server. The browser never receives a service-role key, Firebase Admin credential, Cloudflare API token or generic upstream URL.
 
-**Demo login:** any email and password work while `settings.demoMode` is `true`.
+## Provider connector foundation in this branch
 
----
+- `connectors/core.mjs` — provider-neutral operation/capability contract, actor/site scope, authorization hook, input limits and audit hook.
+- `connectors/providers/supabase.mjs` — server-side Supabase JS driver with explicit table, field and writable-field maps.
+- `connectors/providers/firebase-admin.mjs` — server-side Firestore Admin driver with explicit collection and field maps.
+- `connectors/providers/cloudflare-d1.mjs` — Cloudflare Workers D1 driver using prepared statements and configured SQL identifiers.
+- `connectors/providers/custom-rest.mjs` — fixed-origin HTTPS REST driver with server-configured routes; it is not an arbitrary URL proxy.
+- `examples/node-adapter/handler.mjs` — existing read-only HTTP adapter example for health and capabilities.
 
-## Project structure
+These are **server-side integration building blocks**, not one-click provider integrations. A website owner/developer must configure the provider's server SDK/binding, resource mapping, authentication and authorization in their own backend. The dashboard UI's provider-connection wizard and full operation transport are not yet wired.
 
-```
-Admin-dashboard/
-├── index.html          page shell — no branding or settings inside
-├── css/
-│   └── styles.css      layout, theme, responsive rules
-├── js/
-│   ├── config.js       ← the only file you edit
-│   ├── sample-data.js  demo records
-│   ├── api.js          REST adapter and demo store
-│   └── app.js          screens, state and interactions
-├── assets/
-│   └── favicon.svg
-└── README.md
-```
+## Provider choice is per website
 
----
+The provider is selected for each website connection, not once for the entire dashboard. Supported reference drivers currently included: Supabase, Firebase Admin/Firestore, Cloudflare D1 and custom REST. Cloudflare KV/R2, other databases, CMSs, serverless platforms and self-hosted APIs can be added behind the same connector contract; they are not falsely advertised as finished drivers here.
 
-## Make it yours
+## Authentication and control plane
 
-Open `js/config.js`. Everything you'd normally hunt for is here:
+The identity system is a separate concern from a website's data backend. A production deployment may use an identity provider chosen by the dashboard operator, delegate authentication to each site's existing backend, or use a self-hosted identity service. The included `supabase/` schema and Edge Function are an **optional Supabase reference control-plane implementation**, not a dependency of the provider connector layer and not a requirement for customer websites.
 
-```js
-window.ADMIN_CONFIG = {
-  brand: {
-    name: "Acme Admin",
-    tagline: "Store operations",
-    logoText: "A",
-    title: "Acme Admin"
-  },
-  settings: {
-    demoMode: false,   // false = use your API
-    perPage: 10,
-    currency: "$"
-  },
-  theme: {
-    accent: "#22c55e"
-  },
-  api: {
-    baseUrl: "https://api.acme.com",
-    methods: { update: "PATCH" },
-    auth: {
-      type: "bearer",          // "none" | "bearer" | "apikey"
-      tokenKey: "acme_token",
-      headerName: "X-API-Key", // only for type "apikey"
-      tokenField: "token"      // login response field holding the token
-    },
-    endpoints: {
-      list:   "/admin/{resource}",
-      get:    "/admin/{resource}/{id}",
-      create: "/admin/{resource}",
-      update: "/admin/{resource}/{id}",
-      remove: "/admin/{resource}/{id}",
-      login:  "/auth/login"
-    }
-  },
-  resources: [ /* sections and their fields */ ]
-};
+## Current state and limitations
+
+- The dashboard remains a static preview with a browser-local website registry.
+- Provider connector modules and tests exist, but the static UI does not yet let users configure or save provider connections.
+- The connector modules must be mounted behind the website owner's authenticated server adapter; they must not be imported into browser code.
+- The Node HTTP adapter example currently exposes read-only health/capabilities only. A signed pairing/transport protocol is still required before remote writes are enabled.
+- No production provider credentials are stored by this repository. No real customer backend has been connected or tested.
+- The optional Supabase control plane is not deployed or connected to the static UI.
+
+## Run locally and test
+
+Serve `index.html` using a local static server. Demo mode is for interface exploration only.
+
+With Node.js 18 or newer:
+
+```sh
+npm test
+npm run check
 ```
 
-`{resource}` and `{id}` are replaced for you from each section's `name` and `idField`.
+## Documentation
 
----
+- [`docs/website-integration.md`](docs/website-integration.md) — BYOB architecture and per-site setup.
+- [`docs/security-model.md`](docs/security-model.md) — trust boundaries and required controls.
+- [`connectors/providers/README.md`](connectors/providers/README.md) — provider drivers and examples.
+- [`supabase/README.md`](supabase/README.md) — optional Supabase control-plane reference.
 
-## Connect your own backend
-
-1. Set `settings.demoMode` to `false`.
-2. Set `api.baseUrl` to your server.
-3. Adjust `api.endpoints` if your routes differ.
-4. Pick your `api.auth.type` — `bearer` or `apikey` for token login, or `"none"` to skip the login screen entirely. In live mode paste a token in **Settings** or sign in through the login endpoint.
-5. Edit `resources` so each section matches your data.
-
-### What your API should return
-
-| Action | Default route | Expected response |
-|---|---|---|
-| List | `GET /{resource}` | An array, or `{ "data": [...] }`, `{ "items": [...] }`, `{ "results": [...] }` (optionally with `total`) |
-| Read one | `GET /{resource}/{id}` | A single object |
-| Create | `POST /{resource}` | The created object (JSON body sent) |
-| Update | `PATCH /{resource}/{id}` | The updated object (switch to `PUT` in `methods.update` if needed) |
-| Delete | `DELETE /{resource}/{id}` | Anything, as long as the status is 2xx |
-| Login | `POST /auth/login` | `{ "token": "..." }` or `{ "access_token": "..." }` |
-| Site settings | `PATCH /site/settings` | Anything 2xx — saves the Site & portfolio form (also kept in `localStorage`, so this call is optional) |
-
-If your API wraps errors, `message`, `error` or `detail` are shown in the toast.
-
-### Server-side pagination (optional)
-
-The dashboard keeps client-side pagination by default for compatibility. To enable server-side pagination, set `api.pagination.enabled` to `true` in `js/config.js`. The configured list endpoint then receives `page`, `per_page`, `q`, `sort_by` and `sort_dir` query parameters (parameter names can be customized in that config object). The list response must include the current page's rows and the overall matching `total`, for example:
-
-```json
-{ "data": [{ "id": 1, "name": "Example" }], "total": 250 }
-```
-
-When the response contains fewer rows than `total`, the dashboard treats it as a server-paged response and requests the selected page, search and sort from the API. The backend must implement those query parameters consistently; if it returns the complete collection, the dashboard falls back to client-side paging.
-
-
----
-
-## Sections and fields
-
-A section looks like this:
-
-```js
-{
-  name: "orders",           // used in the URL as {resource}
-  label: "Orders",          // sidebar and page title
-  singular: "order",        // "New order" button
-  icon: "orders",           // sidebar icon name (see the icon list below)
-  idField: "id",            // which key identifies a row
-  searchFields: ["id", "customer", "product", "status"],
-  fields: [
-    { key: "id", label: "Order", type: "text", readOnly: true, hideInForm: true },
-    { key: "customer", label: "Customer", type: "text", required: true },
-    { key: "amount", label: "Amount", type: "number", money: true, step: "0.01" },
-    { key: "status", label: "Status", type: "select", options: ["paid", "pending", "refunded"] },
-    { key: "date", label: "Date", type: "date" }
-  ],
-  defaultSort: { key: "date", dir: "desc" }
-}
-```
-
-### Field options
-
-| Option | What it does |
-|---|---|
-| `type` | `text`, `email`, `number`, `select`, `boolean`, `date` or `textarea` |
-| `options` | Choices for a `select` field |
-| `required` | Blocks saving when empty |
-| `readOnly` | Shown in the table, cannot be edited |
-| `hideInForm` | Hides the field from the create/edit form |
-| `hideInTable` | Hides the field from the table |
-| `money` | Formats a number with the configured currency |
-| `step` | Step value for number inputs (use `1` for whole numbers) |
-| `default` | Starting value in the create form |
-
-### Icon names
-
-Use one of: `overview`, `users`, `orders`, `posts`, `products`, `portfolio`, `tickets`, `settings`, `inbox`, `box`, `chart`, `folder`, `file`, `star`, `dot`. Unknown names fall back to `dot`.
-
-### Example: a portfolio section
-
-```js
-{
-  name: "projects", label: "Projects", singular: "project", icon: "folder", idField: "id",
-  searchFields: ["title", "status"],
-  fields: [
-    { key: "id", label: "ID", type: "text", readOnly: true, hideInForm: true },
-    { key: "title", label: "Title", type: "text", required: true },
-    { key: "url", label: "Link", type: "text" },
-    { key: "status", label: "Status", type: "select", options: ["draft", "published"] },
-    { key: "year", label: "Year", type: "number", step: "1" }
-  ],
-  defaultSort: { key: "year", dir: "desc" }
-}
-```
-
-Add matching demo rows to `js/sample-data.js` under the same key (`projects: [...]`) or let your API provide them.
-
----
-
-## Common setups
-
-- **E-commerce** — keep Orders, Products and Users; add Customers or Coupons.
-- **Portfolio** — Projects, Messages, Testimonials.
-- **SaaS** — Customers, Subscriptions, Invoices, Support tickets.
-- **Internal tool** — any table your team edits daily.
-
----
-
-## Deploying
-
-**GitHub Pages** (free, this repo already uses it):
-
-1. Repo → **Settings** → **Pages**
-2. Source: **Deploy from a branch**
-3. Branch: `main`, folder: `/ (root)`
-4. Save, then open `https://<user>.github.io/<repo>/`
-
-Any static host works the same way — Netlify, Cloudflare Pages, Vercel, or a folder on your own server.
-
----
-
-## Security notes
-
-- The token is kept in the browser's `localStorage` for convenience. Use HTTPS.
-- This is a front-end template: **your API must enforce who is allowed to do what.** Hiding a button is not security.
-- Never commit real tokens or API keys to the repository.
-
----
-
-## Troubleshooting
-
-**Table is empty in live mode** — check the list route returns an array or one of the supported wrappers, and that `idField` matches the key your API uses for IDs.
-
-**401 / 403** — wrong `auth.type`, missing token, or the token expired. Save a fresh one in Settings.
-
-**CORS error in the console** — the request is blocked by your API, not by the dashboard. Allow the dashboard's origin on the server (or test from the same domain).
-
-**Login does nothing** — the login route must return a token in the field named by `api.auth.tokenField`.
-
-**Demo edits disappeared** — demo data is stored per browser. Use **Settings → Reset demo data** to start clean.
-
-**Search finds nothing** — search filters the rows already loaded; add the key to `searchFields` to widen it.
-
----
-
-Built with plain HTML, CSS and JavaScript. No trackers, no dependencies, no build step.
+Never commit service keys or provider credentials. Do not expose write-capable operations until authentication, site authorization, signed adapter transport, audit logging and integration tests are in place.
+**Project handoff:** Read [`AGENTS.md`](AGENTS.md) before contributing and [`docs/PRODUCT_PLAN.md`](docs/PRODUCT_PLAN.md) for the canonical vision, roadmap and implementation status.
