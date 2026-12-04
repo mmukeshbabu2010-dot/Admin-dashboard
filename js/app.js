@@ -375,17 +375,18 @@
         + (site.builtIn ? '' : '<button class="icon-btn" data-act="site-remove" data-site="' + esc(site.id) + '" aria-label="Remove website" title="Remove website">' + icon("trash", 15) + '</button>')
         + '</div></article>';
     }).join("");
-    return '<div class="sites-intro"><div><p class="eyebrow">MULTI-SITE MANAGEMENT</p><h2>All your websites, one workspace.</h2><p>Register a website here, then connect its own secure adapter to unlock the controls it supports.</p></div>'
+    const emptyState = sites.length ? '' : '<div class="empty"><span class="empty-icon">' + icon("globe") + '</span><p><strong>No websites connected yet.</strong></p><p>Add a website to begin its integration setup. This dashboard starts clean for every owner.</p></div>';
+    return '<div class="sites-intro"><div><p class="eyebrow">UNIVERSAL WEBSITE MANAGEMENT</p><h2>One dashboard. Any website.</h2><p>Connect websites you own or are authorised to administer. Each one brings its own secure adapter and supported capabilities.</p></div>'
       + '<button class="btn primary" data-act="site-add">' + icon("plus", 15) + ' Add website</button></div>'
-      + '<div class="site-security-note">' + icon("shield-check", 17) + '<span><strong>Secure by design</strong> — this registry saves only website metadata and never asks for site passwords, API keys or deployment tokens.</span></div>'
-      + (SETTINGS.demoMode ? '<div class="site-security-note site-warning">' + icon("alert", 17) + '<span><strong>Demo mode is active.</strong> Demo sign-in is not real authentication. Do not connect live write-capable adapters until a real server-side login and authorization system is configured.</span></div>' : '')
-      + '<div class="site-grid">' + cards + '</div>'
-      + '<section class="panel site-next"><div class="panel-head"><h2>How website control works</h2><span class="status neutral">Adapter-based</span></div><div class="panel-body"><div class="site-steps">'
-      + '<div><span>01</span><strong>Register</strong><p>Add the public URL and identify the website.</p></div>'
-      + '<div><span>02</span><strong>Install an adapter</strong><p>Connect an authenticated backend or platform integration for that site.</p></div>'
-      + '<div><span>03</span><strong>Manage safely</strong><p>Only the adapter-approved capabilities appear as editable controls.</p></div>'
-      + '</div><p class="hint">A public website URL is not an admin credential. This workspace currently tracks sites and setup status; it does not yet edit those live websites.</p>'
-      + '<a class="link" href="https://github.com/mmukeshbabu2010-dot/Admin-dashboard/blob/main/docs/website-integration.md" target="_blank" rel="noopener noreferrer">Read the integration guide ' + icon("arrow-up-right", 13) + '</a></div></section>';
+      + '<div class="site-security-note">' + icon("shield-check", 17) + '<span><strong>Secure by design</strong> — this registry stores website metadata only. Credentials and provider secrets belong on the connected website server.</span></div>'
+      + (SETTINGS.demoMode ? '<div class="site-security-note site-warning">' + icon("alert", 17) + '<span><strong>Demo mode is active.</strong> Demo sign-in is not real authentication. Do not connect live write-capable adapters until real server-side authentication and site-level authorization are configured.</span></div>' : '')
+      + emptyState + (sites.length ? '<div class="site-grid">' + cards + '</div>' : '')
+      + '<section class="panel site-next"><div class="panel-head"><h2>How integration works</h2><span class="status neutral">Adapter-based</span></div><div class="panel-body"><div class="site-steps">'
+      + '<div><span>01</span><strong>Connect</strong><p>Register a website you own or are authorised to manage.</p></div>'
+      + '<div><span>02</span><strong>Integrate</strong><p>Install the SDK and a server-side adapter in that the website codebase.</p></div>'
+      + '<div><span>03</span><strong>Manage</strong><p>The dashboard discovers only the capabilities the adapter exposes.</p></div>'
+      + '</div><p class="hint">Registering a URL does not grant access. Live management requires a verified integration, server-side authentication and per-site authorization.</p>'
+      + '<a class="link" href="https://github.com/mmukeshbabu2010-dot/Admin-dashboard/blob/main/docs/website-integration.md" target="_blank" rel="noopener noreferrer">Read the developer integration guide ' + icon("arrow-up-right", 13) + '</a></div></section>';
   }
 
   function openSiteForm() {
@@ -406,16 +407,13 @@
     const site = SiteRegistry.list().find((item) => item.id === id);
     if (!site) return;
     modalTrigger = document.activeElement;
-    const details = site.category === "Store" ? ["Products and categories", "Inventory and stock", "Orders and fulfilment", "Store settings and media"]
-      : site.category === "Education" ? ["Subjects and chapters", "Study notes and resources", "Downloads and uploads", "Publishing and site settings"]
-      : site.category === "Portfolio" ? ["Portfolio pages and profile", "Projects and experience", "Images and SEO metadata", "Preview and deployment status"]
-      : ["Content and pages", "Site settings", "Media and assets", "Publishing and deployment"];
+    const details = ["Verify ownership and the dashboard user's permissions", "Install the integration SDK in the website project", "Implement a server-side adapter for the the website actual backend", "Expose only the capabilities this integration can safely support", "Test authorization, audit logging and publish confirmations"];
     const list = details.map((item) => '<li>' + esc(item) + '</li>').join("");
     const modal = '<div class="overlay" data-overlay><div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">'
-      + '<div class="modal-head"><h2 class="modal-title" id="modal-title">Set up ' + esc(site.name) + '</h2><button class="icon-btn" data-act="close" aria-label="Close">' + icon("close", 16) + '</button></div>'
+      + '<div class="modal-head"><h2 class="modal-title" id="modal-title">Connect ' + esc(site.name) + '</h2><button class="icon-btn" data-act="close" aria-label="Close">' + icon("close", 16) + '</button></div>'
       + '<div class="modal-body"><p><strong>' + esc(site.url) + '</strong></p><span class="status warn">Not connected for editing</span>'
-      + '<p class="hint">The dashboard needs a trusted server-side adapter before it can change this website. The adapter must authenticate you, enforce site-specific permissions and expose only supported actions.</p>'
-      + '<h3 class="site-guide-heading">Potential controls for this site</h3><ul class="site-guide-list">' + list + '</ul>'
+      + '<p class="hint">This website is registered but not connected. Add the SDK and implement its adapter in the website codebase. The dashboard does not inject code into the site or gain access from its public URL.</p>'
+      + '<h3 class="site-guide-heading">Integration checklist</h3><ul class="site-guide-list">' + list + '</ul>'
       + '<div class="site-security-note compact">' + icon("lock", 16) + '<span>Keep provider tokens on the server. Never place them in <code>js/config.js</code>, browser storage or public source files.</span></div></div>'
       + '<div class="modal-foot"><a class="link" href="https://github.com/mmukeshbabu2010-dot/Admin-dashboard/blob/main/docs/website-integration.md" target="_blank" rel="noopener noreferrer">Integration guide</a><button class="btn primary" data-act="close">Got it</button></div>'
       + '</div></div>';

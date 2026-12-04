@@ -1,99 +1,106 @@
-# Universal Website Control — Integration Guide
+# Website Integration Guide
 
-The Websites workspace is a **site registry and integration-status UI**. Registering a public URL does not grant permission to edit it. Live controls become available only after that site has an authenticated adapter.
+This guide is for developers integrating the standalone Universal Admin Dashboard with a website they own or are authorised to administer. The dashboard is a separate application. The website owner independently installs an adapter in their own codebase; this project does not inject dashboard code into the website.
 
-## Current scope
-
-> **Do not connect live write actions while demo login is enabled.** The starter dashboard currently describes demo sign-in as accepting any email and password. Configure real server-side authentication and authorization before connecting an adapter that can change a production site. The existing generic API-token setting is browser-stored; do not reuse that storage pattern for GitHub, Vercel or website-administration secrets.
-
-
-- The browser stores only site metadata: display name, HTTPS URL, category and optional repository name.
-- The starter list includes Mukesh Portfolio, Eshwar Home Products and ICSE Study Vault.
-- Custom websites can be registered and removed from the local list.
-- The UI intentionally labels every site `Integration needed`; it does not claim that a site is connected, editable or healthy.
-- No API keys, passwords, GitHub tokens or deployment secrets are collected or stored by this feature.
-
-## Recommended architecture
+## 1. Integration model
 
 ```text
-Dashboard (browser)
-        | authenticated same-origin requests
-        v
-Control API / backend-for-frontend
-        | verifies user + site permissions
-        v
-Site adapter (one adapter per website/platform)
-        | allowlisted API operations
-        v
-Website CMS / store backend / GitHub + deployment provider
+Dashboard UI -- same-origin HTTPS --> Control API
+                                       | authenticate user
+                                       | resolve tenant + site membership
+                                       | check capability + input schema
+                                       v
+                                Site adapter (server-side)
+                                       |
+                                       v
+                                Website's own services
 ```
 
-Do not build an unrestricted URL proxy that accepts an arbitrary host from the browser. The backend must map a registered `siteId` to a server-owned adapter configuration. This avoids turning the dashboard into an open proxy or creating server-side request forgery risks.
+The browser must never call an arbitrary host supplied by a user. A registered `siteId` is an opaque identifier; the server maps it to a configured adapter and approved upstream service. Never treat a website URL, category, repository name or successful registration as proof of ownership.
 
-## Suggested control API contract
+## 2. Minimal onboarding
 
-All routes below are illustrative contracts for a future backend; they are **not implemented by this static dashboard yet**.
+1. The owner creates an account in the dashboard's production identity provider.
+2. The owner verifies control of the website (for example, DNS challenge, a signed callback or an administrator invitation).
+3. The owner installs the adapter in the website's server-side codebase.
+4. The owner registers the site's public URL and completes a one-time pairing flow.
+5. The control API stores the site-to-adapter mapping server-side and binds it to the owner's tenant.
+6. The dashboard fetches the adapter's capabilities and renders the matching modules.
 
-| Route | Purpose |
-|---|---|
-| `GET /api/sites` | List sites available to the signed-in administrator |
-| `GET /api/sites/:siteId/capabilities` | Return the exact actions supported by that site's adapter |
-| `GET /api/sites/:siteId/health` | Check adapter and upstream health |
-| `GET /api/sites/:siteId/pages` | List editable pages when supported |
-| `PATCH /api/sites/:siteId/pages/:pageId` | Update an allowed page |
-| `GET /api/sites/:siteId/media` | List media when supported |
-| `POST /api/sites/:siteId/publish` | Publish after explicit confirmation |
+The current static demo does not yet implement account creation, domain verification, pairing or a cloud registry. Do not represent these steps as complete in production.
 
-A capabilities response should be explicit, for example:
+## 3. Control API contract
+
+All endpoints are illustrative contract targets. They are not live backend routes in the current static demo.
+
+| Method | Route | Purpose |
+|---|---|---|
+| `GET` | `/api/v1/sites` | List sites accessible to the signed-in user |
+| `POST` | `/api/v1/sites/pairings` | Start a verified site-pairing flow |
+| `GET` | `/api/v1/sites/:siteId/capabilities` | Return supported actions for this site |
+| `GET` | `/api/v1/sites/:siteId/health` | Return adapter and upstream health |
+| `GET` | `/api/v1/sites/:siteId/pages` | List pages if `pages.read` is supported |
+| `PATCH` | `/api/v1/sites/:siteId/pages/:pageId` | Update an allowed page if `pages.update` is supported |
+| `GET` | `/api/v1/sites/:siteId/orders` | List orders if `orders.read` is supported |
+| `POST` | `/api/v1/sites/:siteId/publish` | Publish after permission checks and explicit confirmation |
+
+Use a normalized response envelope, for example:
 
 ```json
 {
-  "siteId": "portfolio",
+  "apiVersion": "1",
+  "siteId": "site_opaque_id",
   "connected": true,
   "capabilities": {
     "pages.read": true,
     "pages.update": true,
-    "media.manage": true,
-    "deployments.read": true,
+    "media.manage": false,
+    "orders.read": false,
     "deployments.publish": false
   }
 }
 ```
 
-The dashboard should render controls only when the adapter reports that capability. Never infer permission from a URL, site category or repository name.
+The server must enforce the same capability checks. A UI flag is never a security boundary.
 
-## Adapter responsibilities
+## 4. SDK client
 
-1. Authenticate the administrator on the server and enforce per-site authorization on every request.
-2. Keep provider tokens and API secrets in server-side environment variables or a secrets manager. Never put them in `js/config.js`, browser storage, HTML or public repositories.
-3. Restrict upstream destinations to configured hosts and fixed API paths. Do not accept arbitrary upstream URLs from user input.
-4. Validate request bodies, allowed fields, content types and file sizes.
-5. Use CSRF protection for cookie-authenticated writes, rate limits, audit logs and safe error messages.
-6. Require a separate confirmation for destructive actions and production publishing.
-7. Return normalized JSON and an explicit capabilities list; hide unsupported features rather than showing fake controls.
+`sdk/client.js` provides a small same-origin fetch wrapper. Import it into a dashboard build or bundle it with your application. It sends requests only to the dashboard's configured same-origin API path; it does not accept arbitrary upstream URLs and does not store provider secrets. The SDK is a convenience layer, not an authorization mechanism.
 
-## Site-specific integration plan
+## 5. Adapter implementation
 
-### Mukesh Portfolio
+See `examples/node-adapter/handler.mjs`. It is framework-neutral and receives four trusted functions from the host application:
 
-The accessible `mukesh-portfolio` repository is a static multi-page site. Its README lists pages such as Home, About, Projects, Experience, AI Lab, Education and Contact. A suitable first adapter would use a server-side GitHub App or narrowly scoped GitHub credential to create reviewable commits or pull requests for approved content files. Publishing/deployment status should be reported separately. Do not place a GitHub token in the browser.
+- `authenticate(request)` — verify the dashboard session and return the user identity.
+- `resolveSite(user, siteId)` — confirm that user belongs to the tenant and can access this exact site.
+- `getCapabilities(site)` — return the allowlisted capabilities for the resolved site.
+- `dispatch(site, operation, request)` — run a known operation after the handler's checks.
 
-### Eshwar Home Products
+The example intentionally does not implement a database, identity provider, provider credentials or generic URL forwarding. Supply those through your server framework and infrastructure.
 
-The deployment URL alone does not identify its source repository, commerce backend or product/order API. Before enabling product, inventory or order controls, identify the source repository and the actual server-side data system. Do not assume that a Vercel URL implies a Vercel API or a particular commerce platform.
+## 6. Capability naming
 
-### ICSE Study Vault
+Use stable namespaced keys, such as:
 
-The preview URL alone does not identify its source repository, content store or upload system. Before enabling subject, chapter, notes or resource controls, identify the source repository and the actual content/storage backend.
+- `pages.read`, `pages.create`, `pages.update`, `pages.delete`
+- `media.read`, `media.upload`, `media.delete`
+- `products.read`, `products.create`, `products.update`, `products.archive`
+- `orders.read`, `orders.update_status`, `orders.refund`
+- `enquiries.read`, `enquiries.reply`
+- `users.read`, `users.invite`, `users.suspend`
+- `analytics.read`, `seo.update`, `deployments.read`, `deployments.publish`
 
-### Any other website
+Only expose a capability when the adapter and upstream system genuinely support it. Separate high-impact actions such as refunds, user suspension, deletion and publishing from ordinary content edits; require stronger permission and confirmation.
 
-Register the URL and then implement an adapter for its CMS, backend or hosting provider. A site may expose only read-only health/status controls, or it may support a larger set of content and publishing actions. The capabilities response is the source of truth.
+## 7. Production checklist
 
-## Local testing checklist
-
-- Add a custom HTTPS site and confirm it appears after reload.
-- Reject HTTP URLs, malformed URLs, embedded credentials and duplicate hostnames.
-- Confirm custom entries can be removed while the three starter entries cannot.
-- Confirm no secret fields are present and no browser request is made to an arbitrary registered URL.
-- Test each adapter's authorization, capabilities, validation, audit logging and failure states before enabling live writes.
+- Verify website ownership before pairing.
+- Use real identity, short-lived sessions and MFA where available.
+- Enforce tenant and site membership on every request, including background jobs.
+- Keep provider tokens in server-side secrets storage; never in browser storage or frontend configuration.
+- Use CSRF protection for cookie-authenticated mutations, strict CORS, rate limits and request-size limits.
+- Validate operation names, IDs, fields, file types and file sizes against allowlists.
+- Prevent SSRF: no arbitrary upstream URL, hostname, redirect or IP from the browser.
+- Record actor, tenant, site, action, timestamp and outcome in append-only audit events.
+- Require explicit confirmation for destructive and production-publish operations.
+- Test cross-tenant access denial and capability enforcement before enabling live writes.

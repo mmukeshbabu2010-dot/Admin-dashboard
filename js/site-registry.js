@@ -1,12 +1,8 @@
-/* Multi-site registry — stores website metadata only, never credentials. */
+/* Generic website registry — stores display metadata only, never credentials. */
 (function (global) {
   "use strict";
-  const KEY = "admin_dashboard_sites_v1";
-  const DEFAULTS = [
-    { id: "portfolio", name: "Mukesh Portfolio", url: "https://mmukeshbabu2010-dot.github.io/mukesh-portfolio/", category: "Portfolio", repo: "mmukeshbabu2010-dot/mukesh-portfolio", builtIn: true },
-    { id: "eshwar-store", name: "Eshwar Home Products", url: "https://eshwar-home-products.vercel.app/", category: "Store", repo: "", builtIn: true },
-    { id: "icse-study-vault", name: "ICSE Study Vault", url: "https://icse-study-vault-preview.vercel.app/", category: "Education", repo: "", builtIn: true }
-  ];
+  // v2 intentionally starts empty: this product must not ship with any owner's websites.
+  const KEY = "admin_dashboard_sites_v2";
   function validUrl(value) {
     let url;
     try { url = new URL(String(value || "").trim()); } catch (_) { throw new Error("Enter a valid website URL."); }
@@ -16,13 +12,13 @@
   }
   function list() {
     try {
-      const saved = JSON.parse(global.localStorage.getItem(KEY) || "null");
+      const saved = JSON.parse(global.localStorage.getItem(KEY) || "[]");
       if (Array.isArray(saved)) return saved.filter((site) => {
         if (!site || typeof site !== "object" || !site.id || !site.name) return false;
         try { site.url = validUrl(site.url); return true; } catch (_) { return false; }
       }).slice(0, 30);
-    } catch (_) { /* Use defaults if browser storage is unavailable or invalid. */ }
-    return DEFAULTS.map((site) => Object.assign({}, site));
+    } catch (_) { /* Empty registry if storage is unavailable or invalid. */ }
+    return [];
   }
   function save(sites) {
     try { global.localStorage.setItem(KEY, JSON.stringify(sites)); return true; }
@@ -43,9 +39,7 @@
   }
   function remove(id) {
     const sites = list();
-    const site = sites.find((item) => item.id === id);
-    if (!site) throw new Error("Website not found.");
-    if (site.builtIn) throw new Error("Default websites cannot be removed.");
+    if (!sites.some((item) => item.id === id)) throw new Error("Website not found.");
     save(sites.filter((item) => item.id !== id));
   }
   global.SiteRegistry = { list, add, remove, validUrl };
