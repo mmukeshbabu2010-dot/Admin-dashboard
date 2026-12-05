@@ -7,6 +7,7 @@
 
   const CONFIG = window.ADMIN_CONFIG;
   const Api = window.AdminApi;
+  const ModalAccessibility = window.AdminModalAccessibility;
   const SETTINGS = CONFIG.settings || {};
   const BRAND = CONFIG.brand || {};
 
@@ -403,7 +404,6 @@
       + '<p class="hint">This saves the website and provider choice in this browser only. It does not connect the backend. Never paste API keys, passwords or deployment tokens here.</p></div>'
       + '<div class="modal-foot"><button type="button" class="btn" data-act="close">Cancel</button><button type="submit" class="btn primary">Register website</button></div></form></div></div>';
     document.body.insertAdjacentHTML("beforeend", modal);
-    document.body.classList.add("modal-open");
     focusFirstIn($("[data-overlay]"));
   }
 
@@ -424,7 +424,6 @@
       + '<div class="modal-foot"><a class="link" href="https://github.com/mmukeshbabu2010-dot/Admin-dashboard/blob/main/docs/website-integration.md" target="_blank" rel="noopener noreferrer">Integration guide</a><button class="btn primary" data-act="close">Got it</button></div>'
       + '</div></div>';
     document.body.insertAdjacentHTML("beforeend", modal);
-    document.body.classList.add("modal-open");
     focusFirstIn($("[data-overlay]"));
   }
 
@@ -721,16 +720,13 @@
     const overlays = $$(".overlay");
     if (!overlays.length) return;
     overlays.forEach((overlay) => overlay.remove());
-    document.body.classList.remove("modal-open");
+    ModalAccessibility.deactivate(document.body);
     if (modalTrigger && document.contains(modalTrigger)) modalTrigger.focus();
     modalTrigger = null;
   }
 
   function focusFirstIn(overlay) {
-    if (!overlay) return;
-    const target = overlay.querySelector("input:not([type=hidden]), select, textarea")
-      || overlay.querySelector("button");
-    if (target) target.focus();
+    ModalAccessibility.activate(document.body, overlay);
   }
 
   /* ---------- forms & modal ---------- */
@@ -775,7 +771,6 @@
       + '<button type="submit" class="btn primary">' + (editing ? "Save changes" : "Create " + esc(resource.singular || "record")) + "</button></div>"
       + "</form></div></div>";
     document.body.insertAdjacentHTML("beforeend", modal);
-    document.body.classList.add("modal-open");
     focusFirstIn($("[data-overlay]"));
   }
 
@@ -792,7 +787,6 @@
       + '<button type="button" class="btn danger" data-act="confirm-del" data-id="' + esc(id) + '">Delete</button></div>'
       + "</div></div>";
     document.body.insertAdjacentHTML("beforeend", modal);
-    document.body.classList.add("modal-open");
     focusFirstIn($("[data-overlay]"));
   }
 
@@ -1159,23 +1153,7 @@
       return;
     }
     if (event.key === "Tab" && overlay) {
-      const focusables = $$('a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), iframe, object, embed, [contenteditable="true"], [tabindex]:not([tabindex="-1"])', overlay)
-        .filter((element) => element.getClientRects().length && element.getAttribute("aria-hidden") !== "true");
-      if (!focusables.length) {
-        event.preventDefault();
-        const dialog = overlay.querySelector('[role="dialog"]');
-        if (dialog) { dialog.setAttribute("tabindex", "-1"); dialog.focus(); }
-        return;
-      }
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      if (event.shiftKey && (document.activeElement === first || !overlay.contains(document.activeElement))) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && (document.activeElement === last || !overlay.contains(document.activeElement))) {
-        event.preventDefault();
-        first.focus();
-      }
+      ModalAccessibility.trapFocus(event, overlay, document.activeElement);
       return;
     }
   });
