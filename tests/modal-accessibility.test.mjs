@@ -7,6 +7,7 @@ import path from "node:path";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const appSource = fs.readFileSync(path.join(root, "js/app.js"), "utf8");
+const htmlSource = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const moduleSource = fs.readFileSync(path.join(root, "js/modal-accessibility.js"), "utf8");
 
 function loadAccessibility() {
@@ -49,6 +50,11 @@ test("all four modal entry points use the shared activation helper", () => {
     assert.match(body, /focusFirstIn\(\$\("\[data-overlay\]"\)\)/, `${name} activates its modal`);
   }
   assert.match(appSource, /function focusFirstIn\(overlay\)\s*\{\s*ModalAccessibility\.activate\(document\.body, overlay\);/);
+  const closeStart = appSource.indexOf("function closeModal(");
+  const closeEnd = appSource.indexOf("\n  function ", closeStart + 1);
+  assert.match(appSource.slice(closeStart, closeEnd), /ModalAccessibility\.deactivate\(document\.body\)/);
+  assert.match(appSource, /ModalAccessibility\.trapFocus\(event, overlay, document\.activeElement\)/);
+  assert.ok(htmlSource.indexOf('src="js/modal-accessibility.js"') < htmlSource.indexOf('src="js/app.js"'), "helper loads before the app");
 });
 
 test("activation locks page scrolling and focuses the first form control", () => {
