@@ -178,7 +178,7 @@ Work in small, reviewable increments. Do not skip security prerequisites to reac
 - Production hosting, monitoring, backups and incident response.
 
 ### Validation baseline for this update
-Node.js v24.22.1 is available in the remote workbench. The complete Node suite passed after the signed-request primitive and adapter changes (55 tests, 0 failures). Every JavaScript file listed by the package `check` script passed `node --check` individually. The remote workbench did not have the `npm` executable, so `npm test` and `npm run check` were not invoked as npm commands. This does not validate PostgreSQL execution, Supabase Edge Function deployment, browser UI behavior or live provider connectivity.
+Node.js v24.22.1 is available in the remote workbench. The complete Node suite passed after the signed-request primitive and adapter changes (56 tests, 0 failures). Every JavaScript file listed by the package `check` script passed `node --check` individually. The remote workbench did not have the `npm` executable, so `npm test` and `npm run check` were not invoked as npm commands. This does not validate PostgreSQL execution, Supabase Edge Function deployment, browser UI behavior or live provider connectivity.
 
 ## 6. UI/UX direction
 
