@@ -130,10 +130,9 @@ export async function signDashboardRequest({
 }) {
   const crypto = cryptoApi(cryptoProvider);
   const requestNonce = nonce || randomNonce(crypto);
-  const normalizedMethod = typeof method === "string" ? method.toUpperCase() : method;
-  validateIdentity({ keyId, siteId, actorId, method: normalizedMethod, path, timestamp, nonce: requestNonce });
+  validateIdentity({ keyId, siteId, actorId, method, path, timestamp, nonce: requestNonce });
   const bodyHash = await bodyDigest(body, crypto);
-  const canonical = canonicalRequest({ keyId, siteId, actorId, timestamp, nonce: requestNonce, method: normalizedMethod, path, bodyHash });
+  const canonical = canonicalRequest({ keyId, siteId, actorId, timestamp, nonce: requestNonce, method, path, bodyHash });
   const key = await crypto.subtle.importKey("raw", secretBytes(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(canonical)));
   return Object.freeze({
@@ -165,8 +164,7 @@ export async function verifyDashboardRequest({
   if (!timestampText || !/^[0-9]{1,12}$/.test(timestampText)) throw new SignedRequestError("invalid_timestamp");
   const timestamp = Number(timestampText);
   if (String(timestamp) !== timestampText) throw new SignedRequestError("invalid_timestamp");
-  const normalizedMethod = typeof method === "string" ? method.toUpperCase() : method;
-  try { validateIdentity({ keyId, siteId, actorId, method: normalizedMethod, path, timestamp, nonce }); }
+  try { validateIdentity({ keyId, siteId, actorId, method, path, timestamp, nonce }); }
   catch { throw new SignedRequestError("invalid_signed_request"); }
   if (siteId !== expectedSiteId) throw new SignedRequestError("site_mismatch");
   if (Math.abs(now - timestamp) > maxClockSkewSeconds) throw new SignedRequestError("request_expired");
@@ -181,7 +179,7 @@ export async function verifyDashboardRequest({
   let bodyHash;
   try { bodyHash = await bodyDigest(body, crypto); }
   catch { throw new SignedRequestError("invalid_signed_request"); }
-  const canonical = canonicalRequest({ keyId, siteId, actorId, timestamp, nonce, method: normalizedMethod, path, bodyHash });
+  const canonical = canonicalRequest({ keyId, siteId, actorId, timestamp, nonce, method, path, bodyHash });
   let valid = false;
   try {
     const key = await crypto.subtle.importKey("raw", secretBytes(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);

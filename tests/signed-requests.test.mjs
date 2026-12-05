@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import {
   SIGNED_REQUEST_HEADERS,
   SIGNED_REQUEST_MAX_BODY_BYTES,
-  SignedRequestError,
   signDashboardRequest,
   verifyDashboardRequest,
 } from "../security/signed-requests.mjs";
@@ -62,10 +61,12 @@ test("generates a fresh nonce when the caller does not provide one", async () =>
   assert.match(headers[SIGNED_REQUEST_HEADERS.nonce], /^[A-Za-z0-9_-]{20,64}$/);
 });
 
-test("rejects a modified body, method or path", async () => {
+test("rejects a modified body, method, lowercase method or path", async () => {
   const headers = await signed({ body: "original" });
   await assert.rejects(verify(headers, { body: "modified" }), { code: "invalid_signature" });
   await assert.rejects(verify(headers, { method: "POST" }), { code: "invalid_signature" });
+  await assert.rejects(verify(headers, { method: "get" }), { code: "invalid_signed_request" });
+  await assert.rejects(signed({ method: "get" }), /HTTP method must be uppercase/);
   await assert.rejects(verify(headers, { path: "/api/v1/sites/site_123/health" }), { code: "invalid_signature" });
 });
 

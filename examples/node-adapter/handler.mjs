@@ -30,8 +30,18 @@ export function createDashboardAdapter({ verifyRequest, resolveSite, authorize, 
   }
   return async function dashboardAdapter(request, response) {
     let url;
+    if (typeof request.url !== "string" || !request.url.startsWith("/") || request.url.startsWith("//") ||
+        (request.headers && (request.headers["transfer-encoding"] ||
+          (request.headers["content-length"] && request.headers["content-length"] !== "0")))) {
+      send(response, 400, { error: "invalid_request" });
+      return;
+    }
     try { url = new URL(request.url, "https://adapter.invalid"); }
     catch { send(response, 400, { error: "invalid_request" }); return; }
+    if (url.origin !== "https://adapter.invalid" || url.pathname + url.search !== request.url) {
+      send(response, 400, { error: "invalid_request" });
+      return;
+    }
     const match = url.pathname.match(/^\/api\/v1\/sites\/([A-Za-z0-9_-]{1,128})\/(capabilities|health)$/);
     if (request.method !== "GET" || !match) {
       send(response, 404, { error: "not_found" });

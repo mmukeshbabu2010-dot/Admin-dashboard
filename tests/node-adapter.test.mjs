@@ -154,6 +154,20 @@ test("rejects the same signed adapter request when its nonce is replayed", async
   assert.equal(replay.body.error, "unauthenticated");
 });
 
+test("rejects absolute-form request targets and unsigned GET bodies", async () => {
+  let verified = false;
+  const handler = makeHandler({ verifyRequest: async () => { verified = true; return { siteId: "site_123", actorId: "user_1" }; } });
+  const absolute = await invoke(handler, { url: "https://outside.example/api/v1/sites/site_123/capabilities" });
+  assert.equal(absolute.status, 400);
+  const body = await invoke(handler, { headers: { "content-length": "1" } });
+  assert.equal(body.status, 400);
+  const transferEncoded = await invoke(handler, { headers: { "transfer-encoding": "chunked" } });
+  assert.equal(transferEncoded.status, 400);
+  const ambiguousPath = await invoke(handler, { url: "/api/v1/sites/site_123\\capabilities" });
+  assert.equal(ambiguousPath.status, 400);
+  assert.equal(verified, false);
+});
+
 test("rejects unsupported methods and routes", async () => {
   const result = await invoke(makeHandler(), { method: "POST" });
   assert.equal(result.status, 404);
