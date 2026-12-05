@@ -942,6 +942,10 @@
       if (button.disabled) return;
       button.disabled = true;
       loadCurrent().then((results) => {
+        if (!results.length) {
+          toast("Nothing to refresh on this screen");
+          return;
+        }
         const failed = results.filter((result) => !result.ok);
         if (failed.length) {
           toast("Refresh failed: " + failed.map((result) => result.name).join(", "), "error");
