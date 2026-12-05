@@ -68,6 +68,37 @@ const connector = createSupabaseConnector({
 
 The example authorization callback above is illustrative only; production code must verify the actor's actual membership and permission for the specific site and operation. Never use a broad `startsWith` check as the only production authorization rule.
 
+## Signed adapter requests
+
+The Node adapter example now requires a `verifyRequest` callback. Use `verifyDashboardRequest` from `security/signed-requests.mjs` inside that server-only callback; see the [protocol specification](signed-request-protocol.md). Do not verify signatures in browser JavaScript. The callback must load a per-site key ring from server-side secret storage and provide a durable atomic nonce store. Never replace the nonce store with an in-memory `Set` in production.
+
+```js
+import { verifyDashboardRequest } from "../../security/signed-requests.mjs";
+import { createDashboardAdapter } from "./handler.mjs";
+
+// Both values are website-server dependencies, not browser values.
+const keyRing = loadSiteKeyRingFromSecretStore();
+const consumeNonce = (entry) => replayStore.consumeOnce(entry); // atomic insert with expiry
+
+const adapter = createDashboardAdapter({
+  verifyRequest: (request, context) => verifyDashboardRequest({
+    headers: request.headers,
+    ...context,
+    expectedSiteId: context.siteId,
+    keys: keyRing,
+    consumeNonce,
+  }),
+  resolveSite,
+  authorize,
+  getCapabilities,
+  dispatch,
+});
+```
+
+`loadSiteKeyRingFromSecretStore`, `replayStore`, `resolveSite`, `authorize`, `getCapabilities` and `dispatch` are application-owned functions; they are not provided by this repository. The current example exposes only GET health/capabilities routes and signs an empty body. Future write routes must read bounded raw request bytes and pass those exact bytes to the verifier before parsing or dispatching them. The actor ID returned by signature verification is trusted only as a dashboard assertion; the site's `authorize` callback must still enforce its own user/site/operation rules.
+
+The protocol module supports key IDs and validity windows for rotation. The control-plane key provisioning, encrypted key storage and outbound signer integration are not yet implemented, so this example is a verifier integration pattern, not a live one-click connection.
+
 ## Connector contract
 
 `createBackendConnector` exposes:

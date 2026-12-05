@@ -3,8 +3,8 @@
 > Canonical product brief for human contributors and AI coding agents. Read this before changing architecture, UI, APIs, connectors or roadmap scope.
 
 **Repository:** `mmukeshbabu2010-dot/Admin-dashboard`  
-**Known development branch:** `feature/universal-site-control-center`  
-**Last updated:** 2026-12-04  
+**Known development branch:** `feature/signed-adapter-request-auth`  
+**Last updated:** 2026-12-05  
 **Status:** Prototype / foundation; not production-ready.
 
 ## 1. Vision
@@ -114,8 +114,9 @@ Work in small, reviewable increments. Do not skip security prerequisites to reac
 - [x] Restrict site-specific audit reads to members of that site.
 - [x] Add service-role-only owner transfer preparation for Auth-user offboarding.
 - [ ] Connect the static dashboard to a persistent authenticated registry.
-- [ ] Implement signed dashboard-to-site adapter pairing and request transport with expiry/replay protection.
-- [ ] Implement site-scoped credentials, rotation and revocation.
+- [x] Add a server-only HMAC-SHA-256 request-signing/verifier primitive with site/actor/method/path/body binding, timestamp checks, key IDs and mandatory durable nonce-consumption callback.
+- [x] Wire the read-only Node adapter example to require signed request verification and reject replayed requests.
+- [ ] Implement production site-scoped key provisioning, encrypted credential storage, control-plane outbound signing, durable nonce storage, rotation and revocation.
 - [ ] Complete end-to-end tenant-isolation tests against a real Supabase project and a second provider.
 - [ ] Implement live adapter capability discovery and health checks.
 
@@ -161,14 +162,15 @@ Work in small, reviewable increments. Do not skip security prerequisites to reac
 - Generic dashboard UI foundation and provider-neutral website setup screen.
 - Browser-local site registry with unique IDs and provider-choice metadata. It is a **local demo scratchpad**, not authenticated, private per user, synced or a real ownership record.
 - Provider-neutral connector contract and four reference provider drivers.
-- Framework-neutral Node adapter example with actor-aware operation authorization for capabilities and health.
+- Framework-neutral Node adapter example with signed-request verification, site-scoped actor resolution and operation-level authorization for capabilities and health.
+- Server-only HMAC-SHA-256 signing/verifier primitive with timestamp, site, actor, method, path and raw-body binding; key-ID validity windows and mandatory durable nonce-consumption callback.
 - Same-origin SDK client with origin/base-path and encoded traversal protections.
 - Optional Supabase control plane: schema/RLS, Auth account bootstrap, DNS TXT challenge flow, atomic pairing RPCs, audit access scoping and offboarding preparation.
-- Integration, security and provider documentation; Node regression tests.
+- Integration, signed-request protocol, security and provider documentation; Node regression tests.
 
 ### Not implemented / not proven
 - Production identity/session lifecycle and persistent registry connected to the static UI.
-- Signed adapter handshake and site-scoped credentials with replay protection, rotation and revocation.
+- Production key provisioning/encrypted credential storage, Supabase Edge Function outbound signing, durable replay-store deployment and automated rotation/revocation. The reusable signing/verifier primitive and Node adapter example now exist, but they are not yet wired into the control plane.
 - Live provider connection wizard and secure credential configuration.
 - Full live operation transport and production write endpoints.
 - Working CMS, media, e-commerce, analytics, SEO and deployment modules.
@@ -176,7 +178,7 @@ Work in small, reviewable increments. Do not skip security prerequisites to reac
 - Production hosting, monitoring, backups and incident response.
 
 ### Validation baseline for this update
-Node.js v24.22.1 is available in the remote workbench. The connector, Node adapter and SDK tests passed after the current patch (24 tests). This does not validate PostgreSQL execution, Supabase Edge Function deployment, browser UI behavior or live provider connectivity. Re-run `npm test` and `npm run check` from the repository root when dependencies/runtime are available; do not claim checks that were not run.
+Node.js v24.22.1 is available in the remote workbench. The complete Node suite passed after the signed-request primitive and adapter changes (55 tests, 0 failures). Every JavaScript file listed by the package `check` script passed `node --check` individually. The remote workbench did not have the `npm` executable, so `npm test` and `npm run check` were not invoked as npm commands. This does not validate PostgreSQL execution, Supabase Edge Function deployment, browser UI behavior or live provider connectivity.
 
 ## 6. UI/UX direction
 
@@ -216,7 +218,7 @@ Suggested navigation: Overview (Dashboard, Websites, Activity); Website Manageme
 
 ## 8. Immediate next milestone
 
-Continue Phase 1 with the **signed adapter pairing and request-authentication protocol**. Inspect the SDK, Node adapter and security model; define site-generated pairing challenge, proof of site ownership, key custody, signed request canonicalization, timestamp/nonce replay protection, token expiry, rotation and revocation; then add tests for valid, expired, replayed, wrong-site and revoked requests. Implement a narrow vertical slice only after the protocol is reviewed.
+Continue Phase 1 with **production key provisioning and control-plane signing**. The HMAC-SHA-256 envelope and Node adapter verifier are now reference primitives, but the optional Supabase Edge Function does not yet sign outbound requests and no per-site key is provisioned or encrypted at rest. Next, design key creation/exchange, server-only encrypted key custody, durable atomic nonce storage, rotation/revocation and a testable control-plane-to-adapter vertical slice. Do not enable live adapter traffic until those pieces and real cross-site isolation tests are complete.
 
 Do not start CMS or commerce write features before this security boundary exists.
 
@@ -228,7 +230,7 @@ Do not start CMS or commerce write features before this security boundary exists
 - Capability-driven: UI reflects adapter capabilities and user permissions.
 - Long-term ambition: universal management platform and connector/module ecosystem.
 - Visual direction: clean indigo, soft white and deep navy; gold-heavy luxury styling rejected.
-- Current implementation truth: provider connector building blocks and optional DNS-ownership control plane exist; live adapter pairing, signed transport and real website management remain future work.
-- Development has been on `feature/universal-site-control-center`, PR #2. Check live GitHub state before assuming this remains current. Never merge without explicit approval.
+- Current implementation truth: provider connector building blocks, optional DNS-ownership control plane and a signed-request protocol/verifier primitive exist. Production key provisioning, Supabase outbound signing, durable replay-store deployment and real website management remain future work.
+- PR #2 established the universal platform foundation; PR #3 (modal accessibility/mobile stabilization) is merged into `main` as `34fc5a1`. The signed-request primitive is being developed separately; verify live GitHub state before assuming branch/PR status. Never merge without explicit owner approval.
 
 **Source of truth:** This file describes intended direction and the last validated baseline. Actual code and freshly run tests determine what exists today. If code and documentation disagree, investigate and update the document; never pretend a feature exists.
