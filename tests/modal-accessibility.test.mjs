@@ -16,6 +16,25 @@ function loadAccessibility() {
   return window.AdminModalAccessibility;
 }
 
+function loadFallback() {
+  const start = appSource.indexOf("  function createModalAccessibilityFallback()");
+  assert.notEqual(start, -1, "fallback factory exists");
+  const open = appSource.indexOf("{", start);
+  let depth = 0;
+  let end = -1;
+  for (let i = open; i < appSource.length; i += 1) {
+    if (appSource[i] === "{") depth += 1;
+    else if (appSource[i] === "}") {
+      depth -= 1;
+      if (depth === 0) { end = i + 1; break; }
+    }
+  }
+  assert.notEqual(end, -1, "fallback factory is balanced");
+  const context = {};
+  vm.runInNewContext(appSource.slice(start, end) + "\nglobalThis.factory = createModalAccessibilityFallback;", context);
+  return context.factory();
+}
+
 function element({ visible = true, hidden = false } = {}) {
   return {
     focused: false,
@@ -54,7 +73,16 @@ test("all four modal entry points use the shared activation helper", () => {
   const closeEnd = appSource.indexOf("\n  function ", closeStart + 1);
   assert.match(appSource.slice(closeStart, closeEnd), /ModalAccessibility\.deactivate\(document\.body\)/);
   assert.match(appSource, /ModalAccessibility\.trapFocus\(event, overlay, document\.activeElement\)/);
-  assert.ok(htmlSource.indexOf('src="js/modal-accessibility.js"') < htmlSource.indexOf('src="js/app.js"'), "helper loads before the app");
+  const helperPosition = htmlSource.indexOf('src="js/modal-accessibility.js"');
+  const appPosition = htmlSource.indexOf('src="js/app.js"');
+  assert.ok(helperPosition >= 0, "modal helper script exists");
+  assert.ok(appPosition >= 0, "app script exists");
+  assert.ok(helperPosition < appPosition, "helper loads before the app");
+  assert.match(appSource, /window\.AdminModalAccessibility \|\| createModalAccessibilityFallback\(\)/);
+  assert.match(appSource, /function createModalAccessibilityFallback\(\)/);
+  for (const method of ["activate", "deactivate", "trapFocus"]) {
+    assert.match(appSource, new RegExp(method + "\\("));
+  }
 });
 
 test("activation locks page scrolling and focuses the first form control", () => {
@@ -72,6 +100,22 @@ test("deactivation unlocks page scrolling", () => {
   const api = loadAccessibility();
   const classes = new Set(["modal-open"]);
   api.deactivate({ classList: { remove: (v) => classes.delete(v) } });
+  assert.equal(classes.has("modal-open"), false);
+});
+
+test("app fallback keeps modal lifecycle and focus trapping available if helper loading fails", () => {
+  const api = loadFallback();
+  const classes = new Set();
+  const body = { classList: { add: (v) => classes.add(v), remove: (v) => classes.delete(v) } };
+  const first = element(); const last = element();
+  const overlay = overlayWith([first, last]);
+  api.activate(body, overlay);
+  assert.equal(classes.has("modal-open"), true);
+  const e = event();
+  api.trapFocus(e, overlay, last);
+  assert.equal(e.prevented, true);
+  assert.equal(first.focused, true);
+  api.deactivate(body);
   assert.equal(classes.has("modal-open"), false);
 });
 

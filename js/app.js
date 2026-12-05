@@ -7,8 +7,41 @@
 
   const CONFIG = window.ADMIN_CONFIG;
   const Api = window.AdminApi;
-  const ModalAccessibility = window.AdminModalAccessibility;
+  const ModalAccessibility = window.AdminModalAccessibility || createModalAccessibilityFallback();
   const SETTINGS = CONFIG.settings || {};
+
+  // Keep dialogs usable if the optional shared helper script fails to load.
+  function createModalAccessibilityFallback() {
+    const selector = 'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), iframe, object, embed, [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+    return {
+      activate(body, overlay) {
+        if (!body || !overlay) return;
+        body.classList.add("modal-open");
+        const target = overlay.querySelector("input:not([type=hidden]), select, textarea") || overlay.querySelector("button");
+        if (target) target.focus();
+      },
+      deactivate(body) {
+        if (body) body.classList.remove("modal-open");
+      },
+      trapFocus(event, overlay, activeElement) {
+        if (!event || event.key !== "Tab" || !overlay) return false;
+        const focusables = Array.prototype.slice.call(overlay.querySelectorAll(selector))
+          .filter((element) => element.getClientRects().length && element.getAttribute("aria-hidden") !== "true");
+        if (!focusables.length) {
+          event.preventDefault();
+          const dialog = overlay.querySelector('[role="dialog"]');
+          if (dialog) { dialog.setAttribute("tabindex", "-1"); dialog.focus(); }
+          return true;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const inside = typeof overlay.contains === "function" && overlay.contains(activeElement);
+        if (event.shiftKey && (activeElement === first || !inside)) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && (activeElement === last || !inside)) { event.preventDefault(); first.focus(); }
+        return true;
+      }
+    };
+  }
   const BRAND = CONFIG.brand || {};
 
   /* ---------- helpers ---------- */
