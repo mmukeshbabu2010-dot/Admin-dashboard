@@ -52,7 +52,7 @@ The signature is HMAC-SHA-256 over that canonical message. The method is upperca
 
 Use a unique random secret of at least 32 bytes per site. Keep it in server-side secret storage only. The key-ring record must bind the secret to that exact site ID; do not reuse an unscoped key ring across sites. Use distinct key IDs for rotation; allow the previous key only for a short, explicit overlap window, then revoke it. Audit key creation, activation, rotation and revocation without logging secret material.
 
-The default crypto provider uses global Web Crypto and falls back to Node's built-in `node:crypto` Web Crypto implementation on Node 18. The repository does not yet provide per-site key provisioning, encrypted credential storage, a durable nonce-store implementation, or outbound signing in the optional Supabase Edge Function. Those are required before live adapter traffic can be enabled. Do not copy a development secret into browser configuration or source control.
+The default crypto provider uses global Web Crypto and falls back to Node's built-in `node:crypto` Web Crypto implementation on Node 18. The repository now includes a separate AES-256-GCM credential-encryption primitive; see `key-provisioning-design.md`. It does not yet provide per-site key provisioning, a bootstrap-token exchange, encrypted credential database storage, a durable nonce-store implementation, or outbound signing in the optional Supabase Edge Function. Those are required before live adapter traffic can be enabled. Do not copy a development secret into browser configuration or source control.
 
 ## Current adapter example
 
