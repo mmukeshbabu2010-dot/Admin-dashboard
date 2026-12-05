@@ -40,7 +40,7 @@ async function verify(headers, overrides = {}) {
     path: request.path,
     body: request.body,
     expectedSiteId: request.siteId,
-    keys: { [request.keyId]: secret },
+    keys: { [request.keyId]: { siteId: request.siteId, secret } },
     now: request.timestamp,
     consumeNonce: nonceStore(),
     ...overrides,
@@ -64,10 +64,43 @@ test("generates a fresh nonce when the caller does not provide one", async () =>
 test("rejects a modified body, method, lowercase method or path", async () => {
   const headers = await signed({ body: "original" });
   await assert.rejects(verify(headers, { body: "modified" }), { code: "invalid_signature" });
-  await assert.rejects(verify(headers, { method: "POST" }), { code: "invalid_signature" });
-  await assert.rejects(verify(headers, { method: "get" }), { code: "invalid_signed_request" });
+  await assert.rejects(verify(headers, { method: "POST", body: "original" }), { code: "invalid_signature" });
+  await assert.rejects(verify(headers, { method: "get", body: "original" }), { code: "invalid_signed_request" });
   await assert.rejects(signed({ method: "get" }), /HTTP method must be uppercase/);
-  await assert.rejects(verify(headers, { path: "/api/v1/sites/site_123/health" }), { code: "invalid_signature" });
+  await assert.rejects(verify(headers, { path: "/api/v1/sites/site_123/health", body: "original" }), { code: "invalid_signature" });
+});
+
+test("prevents a site's key from authenticating another site's actor assertion", async () => {
+  const siteB = {
+    ...request,
+    siteId: "site_B",
+    actorId: "user_B",
+    path: "/api/v1/sites/site_B/capabilities",
+  };
+  const headers = await signed(siteB);
+  await assert.rejects(verifyDashboardRequest({
+    headers,
+    method: siteB.method,
+    path: siteB.path,
+    body: siteB.body,
+    expectedSiteId: siteB.siteId,
+    keys: { [request.keyId]: { siteId: request.siteId, secret } },
+    now: siteB.timestamp,
+    consumeNonce: nonceStore(),
+  }), { code: "unknown_or_inactive_key" });
+});
+
+test("uses Node's built-in Web Crypto when the global crypto property is unavailable", async () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+  try {
+    Object.defineProperty(globalThis, "crypto", { configurable: true, writable: true, value: undefined });
+    const headers = await signed({ nonce: "node18fallbacknonce123456" });
+    const result = await verify(headers);
+    assert.equal(result.siteId, request.siteId);
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, "crypto", descriptor);
+    else delete globalThis.crypto;
+  }
 });
 
 test("rejects a request scoped to a different site", async () => {
@@ -94,7 +127,7 @@ test("requires a replay store and never silently falls back to process memory", 
   const headers = await signed();
   await assert.rejects(verifyDashboardRequest({
     headers, method: request.method, path: request.path, expectedSiteId: request.siteId,
-    keys: { [request.keyId]: secret }, now: request.timestamp,
+    keys: { [request.keyId]: { siteId: request.siteId, secret } }, now: request.timestamp,
   }), /durable atomic consumeNonce callback is required/);
 });
 
@@ -113,15 +146,15 @@ test("passes a replay-store expiry that covers the accepted timestamp window", a
     now: request.timestamp + 10,
     consumeNonce: async (entry) => { stored = entry; return true; },
   });
-  assert.equal(stored.expiresAt, request.timestamp + 70);
+  assert.equal(stored.expiresAt, request.timestamp + 71);
 });
 
 test("supports a key ring and enforces key validity windows", async () => {
   const headers = await signed();
-  const valid = await verify(headers, { keys: new Map([[request.keyId, { secret, notBefore: request.timestamp - 5, notAfter: request.timestamp + 5 }]]) });
+  const valid = await verify(headers, { keys: new Map([[request.keyId, { siteId: request.siteId, secret, notBefore: request.timestamp - 5, notAfter: request.timestamp + 5 }]]) });
   assert.equal(valid.keyId, request.keyId);
-  await assert.rejects(verify(headers, { keys: { [request.keyId]: { secret, notBefore: request.timestamp + 1 } } }), { code: "unknown_or_inactive_key" });
-  await assert.rejects(verify(headers, { keys: { [request.keyId]: { secret, notAfter: request.timestamp - 1 } } }), { code: "unknown_or_inactive_key" });
+  await assert.rejects(verify(headers, { keys: { [request.keyId]: { siteId: request.siteId, secret, notBefore: request.timestamp + 1 } } }), { code: "unknown_or_inactive_key" });
+  await assert.rejects(verify(headers, { keys: { [request.keyId]: { siteId: request.siteId, secret, notAfter: request.timestamp - 1 } } }), { code: "unknown_or_inactive_key" });
 });
 
 test("rejects oversized bodies and unsafe request paths", async () => {

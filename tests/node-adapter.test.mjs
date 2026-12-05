@@ -112,7 +112,7 @@ test("verifies a real signed request before resolving and authorizing the actor"
       headers: request.headers,
       ...context,
       expectedSiteId: context.siteId,
-      keys: { "site-key-v1": key },
+      keys: { "site-key-v1": { siteId: "site_123", secret: key } },
       now: timestamp,
       consumeNonce: async ({ siteId, keyId, nonce }) => {
         const value = `${siteId}:${keyId}:${nonce}`;
@@ -139,7 +139,7 @@ test("rejects the same signed adapter request when its nonce is replayed", async
   const handler = makeHandler({
     verifyRequest: (request, context) => verifyDashboardRequest({
       headers: request.headers, ...context, expectedSiteId: context.siteId,
-      keys: { "site-key-v1": key }, now: timestamp,
+      keys: { "site-key-v1": { siteId: "site_123", secret: key } }, now: timestamp,
       consumeNonce: async ({ siteId, keyId, nonce }) => {
         const value = `${siteId}:${keyId}:${nonce}`;
         if (used.has(value)) return false;

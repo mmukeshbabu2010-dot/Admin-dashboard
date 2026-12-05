@@ -36,14 +36,14 @@ These controls are defined in the optional SQL/Edge Function reference and have 
 
 `security/signed-requests.mjs` provides server-side HMAC-SHA-256 signing and verification for dashboard-to-site requests. The versioned canonical message binds the key ID, site ID, actor ID, timestamp, nonce, HTTP method, exact origin-relative path (including query), and SHA-256 digest of the raw request body. The signature is sent in the `x-dashboard-*` headers defined by the module.
 
-- Generate a unique secret of at least 32 random bytes per site and keep it only in server-side secret storage. The dashboard browser must never receive it.
+- Generate a unique secret of at least 32 random bytes per site and keep it only in server-side secret storage. The dashboard browser must never receive it. Each key-ring record must carry the site ID it belongs to; the verifier checks that binding before accepting the key.
 - The signer runs only in the trusted dashboard server/control plane. The website adapter verifies the signature before resolving the actor or dispatching an operation.
 - The default clock-skew window is 60 seconds (configurable up to 300 seconds). Request bodies are capped at 64 KiB by the signing primitive.
 - Key IDs allow an active key and a time-bounded previous key to overlap during rotation. Revoke old keys after the overlap period.
-- Verification requires a `consumeNonce` callback. Production implementations must use an atomic, durable store with an expiry; an in-memory `Set` or process-local map is not sufficient across instances or restarts. The verifier fails closed if the replay store is unavailable.
+- Verification requires a `consumeNonce` callback. `expiresAt` is an exclusive deadline; the store must retain the nonce through `expiresAt - 1`. Production implementations must use an atomic, durable store; an in-memory `Set` or process-local map is not sufficient across instances or restarts. The verifier fails closed if the replay store is unavailable.
 - A valid signature authenticates the dashboard service request; it does not grant provider permissions. The adapter must still resolve the signed actor and site and authorize the exact operation on every request.
 
-This PR adds the protocol primitive and wires it into the read-only Node adapter example. It does **not** yet provision per-site keys, persist encrypted key material, or make the optional Supabase Edge Function sign outbound requests. Until those pieces are implemented and tested, the reference dashboard is not connected to live site adapters.
+The default Web Crypto provider uses the global Web Crypto API and falls back to Node's built-in `node:crypto` Web Crypto implementation on Node 18. This PR adds the protocol primitive and wires it into the read-only Node adapter example. It does **not** yet provision per-site keys, persist encrypted key material, or make the optional Supabase Edge Function sign outbound requests. Until those pieces are implemented and tested, the reference dashboard is not connected to live site adapters.
 
 ## Not yet implemented
 

@@ -25,12 +25,15 @@ export class SignedRequestError extends Error {
   }
 }
 
-function cryptoApi(provider) {
-  const value = provider || globalThis.crypto;
-  if (!value || !value.subtle || typeof value.getRandomValues !== "function") {
-    throw new TypeError("Web Crypto is required for signed requests");
+async function cryptoApi(provider) {
+  const value = provider ?? globalThis.crypto;
+  if (value && value.subtle && typeof value.getRandomValues === "function") return value;
+  if (provider == null && typeof process !== "undefined" && process.versions && process.versions.node) {
+    const nodeCrypto = await import("node:crypto");
+    const fallback = nodeCrypto.webcrypto;
+    if (fallback && fallback.subtle && typeof fallback.getRandomValues === "function") return fallback;
   }
-  return value;
+  throw new TypeError("Web Crypto is required for signed requests");
 }
 
 function secretBytes(secret) {
@@ -128,7 +131,7 @@ export async function signDashboardRequest({
   secret, keyId, siteId, actorId, method, path, body = new Uint8Array(),
   timestamp = Math.floor(Date.now() / 1000), nonce, cryptoProvider,
 }) {
-  const crypto = cryptoApi(cryptoProvider);
+  const crypto = await cryptoApi(cryptoProvider);
   const requestNonce = nonce || randomNonce(crypto);
   validateIdentity({ keyId, siteId, actorId, method, path, timestamp, nonce: requestNonce });
   const bodyHash = await bodyDigest(body, crypto);
@@ -154,7 +157,7 @@ export async function verifyDashboardRequest({
   if (!Number.isSafeInteger(now) || !Number.isSafeInteger(maxClockSkewSeconds) || maxClockSkewSeconds < 1 || maxClockSkewSeconds > 300) {
     throw new TypeError("Invalid signed request clock configuration");
   }
-  const crypto = cryptoApi(cryptoProvider);
+  const crypto = await cryptoApi(cryptoProvider);
   const keyId = readHeader(headers, SIGNED_REQUEST_HEADERS.keyId);
   const siteId = readHeader(headers, SIGNED_REQUEST_HEADERS.siteId);
   const actorId = readHeader(headers, SIGNED_REQUEST_HEADERS.actorId);
@@ -169,9 +172,10 @@ export async function verifyDashboardRequest({
   if (siteId !== expectedSiteId) throw new SignedRequestError("site_mismatch");
   if (Math.abs(now - timestamp) > maxClockSkewSeconds) throw new SignedRequestError("request_expired");
   const record = keyRecord(keys, keyId);
-  const secret = typeof record === "string" ? record : record && record.secret;
-  if (!secret || (record && typeof record === "object" &&
-      ((Number.isFinite(record.notBefore) && now < record.notBefore) || (Number.isFinite(record.notAfter) && now > record.notAfter)))) {
+  const secret = record && typeof record === "object" ? record.secret : null;
+  if (!record || typeof record !== "object" || record.siteId !== siteId || !secret ||
+      (record.notBefore !== undefined && (!Number.isSafeInteger(record.notBefore) || now < record.notBefore)) ||
+      (record.notAfter !== undefined && (!Number.isSafeInteger(record.notAfter) || now > record.notAfter))) {
     throw new SignedRequestError("unknown_or_inactive_key");
   }
   const signature = fromHex(signatureText);
@@ -186,7 +190,8 @@ export async function verifyDashboardRequest({
     valid = await crypto.subtle.verify("HMAC", key, signature, encoder.encode(canonical));
   } catch { valid = false; }
   if (!valid) throw new SignedRequestError("invalid_signature");
-  const expiresAt = Math.max(now, timestamp) + maxClockSkewSeconds;
+  // expiresAt is an exclusive deadline; retain the nonce through the last accepted second.
+  const expiresAt = Math.max(now, timestamp) + maxClockSkewSeconds + 1;
   let accepted;
   try { accepted = await consumeNonce({ siteId, keyId, nonce, expiresAt }); }
   catch { throw new SignedRequestError("replay_store_unavailable"); }

@@ -40,19 +40,19 @@ The signature is HMAC-SHA-256 over that canonical message. The method is upperca
 
 ## Verification requirements
 
-1. Look up the key by `key-id` in the server-side key ring and enforce its `notBefore` / `notAfter` validity window.
+1. Look up the key by `key-id` in the server-side key ring. Each key record must include its owning `siteId`, which must equal the signed site ID; then enforce its `notBefore` / `notAfter` validity window.
 2. Require the signed `site-id` to match the site selected by the adapter route and server configuration.
 3. Reject timestamps outside the default 60-second clock-skew window. Integrations may lower or raise the limit up to 300 seconds.
 4. Verify the HMAC using Web Crypto's verification operation.
-5. Atomically consume `(siteId, keyId, nonce)` in a durable replay store. The callback must return `true` only for the first use. Store the nonce until at least `max(now, timestamp) + clockSkew`.
+5. Atomically consume `(siteId, keyId, nonce)` in a durable replay store. The callback must return `true` only for the first use. `expiresAt` is an exclusive deadline; retain the nonce through `expiresAt - 1` so it remains present throughout the verifier's inclusive freshness window.
 6. Fail closed if the replay store is missing, unavailable, or reports a duplicate. Never substitute an in-memory map in production.
 7. After verification, resolve the actor and site and run operation-level authorization. Never treat a signed actor assertion as permission to perform every operation.
 
 ## Key management
 
-Use a unique random secret of at least 32 bytes per site. Keep it in server-side secret storage only. Use distinct key IDs for rotation; allow the previous key only for a short, explicit overlap window, then revoke it. Audit key creation, activation, rotation and revocation without logging secret material.
+Use a unique random secret of at least 32 bytes per site. Keep it in server-side secret storage only. The key-ring record must bind the secret to that exact site ID; do not reuse an unscoped key ring across sites. Use distinct key IDs for rotation; allow the previous key only for a short, explicit overlap window, then revoke it. Audit key creation, activation, rotation and revocation without logging secret material.
 
-The repository does not yet provide per-site key provisioning, encrypted credential storage, a durable nonce-store implementation, or outbound signing in the optional Supabase Edge Function. Those are required before live adapter traffic can be enabled. Do not copy a development secret into browser configuration or source control.
+The default crypto provider uses global Web Crypto and falls back to Node's built-in `node:crypto` Web Crypto implementation on Node 18. The repository does not yet provide per-site key provisioning, encrypted credential storage, a durable nonce-store implementation, or outbound signing in the optional Supabase Edge Function. Those are required before live adapter traffic can be enabled. Do not copy a development secret into browser configuration or source control.
 
 ## Current adapter example
 

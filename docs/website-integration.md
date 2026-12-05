@@ -76,18 +76,19 @@ The Node adapter example now requires a `verifyRequest` callback. Use `verifyDas
 import { verifyDashboardRequest } from "../../security/signed-requests.mjs";
 import { createDashboardAdapter } from "./handler.mjs";
 
-// Both values are website-server dependencies, not browser values.
-const keyRing = loadSiteKeyRingFromSecretStore();
-const consumeNonce = (entry) => replayStore.consumeOnce(entry); // atomic insert with expiry
-
+// This lookup uses a trusted server-side registry, never request-supplied key data.
 const adapter = createDashboardAdapter({
-  verifyRequest: (request, context) => verifyDashboardRequest({
-    headers: request.headers,
-    ...context,
-    expectedSiteId: context.siteId,
-    keys: keyRing,
-    consumeNonce,
-  }),
+  verifyRequest: async (request, context) => {
+    const siteConfig = await loadSiteAdapterConfig(context.siteId);
+    if (!siteConfig || siteConfig.siteId !== context.siteId) throw new Error("site_config_mismatch");
+    return verifyDashboardRequest({
+      headers: request.headers,
+      ...context,
+      expectedSiteId: siteConfig.siteId,
+      keys: siteConfig.keyRing,
+      consumeNonce: (entry) => siteConfig.replayStore.consumeOnce(entry),
+    });
+  },
   resolveSite,
   authorize,
   getCapabilities,
@@ -95,7 +96,7 @@ const adapter = createDashboardAdapter({
 });
 ```
 
-`loadSiteKeyRingFromSecretStore`, `replayStore`, `resolveSite`, `authorize`, `getCapabilities` and `dispatch` are application-owned functions; they are not provided by this repository. The current example exposes only GET health/capabilities routes and signs an empty body. Future write routes must read bounded raw request bytes and pass those exact bytes to the verifier before parsing or dispatching them. The actor ID returned by signature verification is trusted only as a dashboard assertion; the site's `authorize` callback must still enforce its own user/site/operation rules.
+`loadSiteAdapterConfig`, `siteConfig.keyRing`, `siteConfig.replayStore`, `resolveSite`, `authorize`, `getCapabilities` and `dispatch` are application-owned server functions; they are not provided by this repository. The trusted lookup must return a configuration pinned to the requested site. Every key-ring record must include the matching `siteId` as well as its secret and optional validity window; the verifier rejects a key record bound to another site. Never pass one unscoped global key ring to a multi-site adapter. The replay store must be shared, durable and atomic, and must treat `expiresAt` as an exclusive deadline (retain the nonce through `expiresAt - 1`). The current example exposes only GET health/capabilities routes and signs an empty body. Future write routes must read bounded raw request bytes and pass those exact bytes to the verifier before parsing or dispatching them. The actor ID returned by signature verification is trusted only as a dashboard assertion; the site's `authorize` callback must still enforce its own user/site/operation rules.
 
 The protocol module supports key IDs and validity windows for rotation. The control-plane key provisioning, encrypted key storage and outbound signer integration are not yet implemented, so this example is a verifier integration pattern, not a live one-click connection.
 
