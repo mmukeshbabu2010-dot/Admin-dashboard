@@ -7,6 +7,7 @@ const source = fs.readFileSync(new URL("../js/view-load-plan.js", import.meta.ur
 const context = { window: {} };
 vm.runInNewContext(source, context);
 const resourcesForView = context.window.AdminViewLoadPlan.resourcesForView;
+const allConfiguredResources = context.window.AdminViewLoadPlan.allConfiguredResources;
 const definitions = [{ name: "pages" }, { name: "media" }, { name: "products" }];
 
 test("view load plan returns only configured resources available to this dashboard", () => {
@@ -31,4 +32,15 @@ test("resource view loads only the selected configured resource", () => {
 test("unknown or unconfigured views load no resources", () => {
   assert.deepEqual(Array.from(resourcesForView("settings", null, definitions, {})), []);
   assert.deepEqual(Array.from(resourcesForView("overview", null, definitions, null)), []);
+});
+
+
+test("manual recovery selects every unique configured resource and ignores invalid definitions", () => {
+  assert.deepEqual(
+    Array.from(allConfiguredResources([
+      { name: "pages" }, { name: "media" }, { name: "pages" }, {}, null,
+      { name: "" }, { name: 42 }
+    ])),
+    ["pages", "media"]
+  );
 });
