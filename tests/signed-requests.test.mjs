@@ -34,6 +34,7 @@ async function signed(overrides = {}) {
 }
 
 async function verify(headers, overrides = {}) {
+  const { now: fixedNow = request.timestamp, ...options } = overrides;
   return verifyDashboardRequest({
     headers,
     method: request.method,
@@ -41,9 +42,9 @@ async function verify(headers, overrides = {}) {
     body: request.body,
     expectedSiteId: request.siteId,
     keys: { [request.keyId]: { siteId: request.siteId, secret } },
-    now: request.timestamp,
+    clock: () => fixedNow,
     consumeNonce: nonceStore(),
-    ...overrides,
+    ...options,
   });
 }
 
@@ -85,7 +86,7 @@ test("prevents a site's key from authenticating another site's actor assertion",
     body: siteB.body,
     expectedSiteId: siteB.siteId,
     keys: { [request.keyId]: { siteId: request.siteId, secret } },
-    now: siteB.timestamp,
+    clock: () => siteB.timestamp,
     consumeNonce: nonceStore(),
   }), { code: "unknown_or_inactive_key" });
 });
@@ -127,7 +128,7 @@ test("requires a replay store and never silently falls back to process memory", 
   const headers = await signed();
   await assert.rejects(verifyDashboardRequest({
     headers, method: request.method, path: request.path, expectedSiteId: request.siteId,
-    keys: { [request.keyId]: { siteId: request.siteId, secret } }, now: request.timestamp,
+    keys: { [request.keyId]: { siteId: request.siteId, secret } }, clock: () => request.timestamp,
   }), /durable atomic consumeNonce callback is required/);
 });
 
@@ -143,7 +144,7 @@ test("passes a replay-store expiry that covers the accepted timestamp window", a
   const headers = await signed();
   let stored;
   await verify(headers, {
-    now: request.timestamp + 10,
+    clock: () => request.timestamp + 10,
     consumeNonce: async (entry) => { stored = entry; return { accepted: true, consumedAt: entry.verifiedAt }; },
   });
   assert.equal(stored.expiresAt, request.timestamp + 76);

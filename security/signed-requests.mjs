@@ -151,7 +151,7 @@ export async function signDashboardRequest({
 
 export async function verifyDashboardRequest({
   headers, method, path, body = new Uint8Array(), expectedSiteId, keys,
-  now, clock = () => (now ?? Math.floor(Date.now() / 1000)),
+  clock = () => Math.floor(Date.now() / 1000),
   maxClockSkewSeconds = SIGNED_REQUEST_CLOCK_SKEW_SECONDS,
   consumeNonce, cryptoProvider,
 }) {
