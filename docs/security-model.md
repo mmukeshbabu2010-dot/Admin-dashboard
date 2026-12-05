@@ -32,6 +32,10 @@ The dashboard is a control plane for independently owned websites. Each website 
 
 These controls are defined in the optional SQL/Edge Function reference and have static contract tests, but have not yet been executed against a live Supabase database. Review and test the migration in a disposable project before production use.
 
+## Adapter credential encryption primitive
+
+`security/credential-encryption.mjs` provides server-only AES-256-GCM envelope encryption for per-site adapter secrets. It uses a fresh 96-bit IV, a 128-bit authentication tag and additional authenticated data bound to the site ID, adapter key ID and KEK version. The 32-byte Key Encryption Key must come from server environment/secret storage (planned Supabase Edge Function secret `DASHBOARD_ADAPTER_KEK_V1`), never from the browser or database. This primitive is not yet wired into the control plane; the one-time bootstrap-token exchange and encrypted database storage are still future work. See `docs/key-provisioning-design.md`.
+
 ## Signed dashboard-to-adapter request protocol (reference primitive)
 
 `security/signed-requests.mjs` provides server-side HMAC-SHA-256 signing and verification for dashboard-to-site requests. The versioned canonical message binds the key ID, site ID, actor ID, timestamp, nonce, HTTP method, exact origin-relative path (including query), and SHA-256 digest of the raw request body. The signature is sent in the `x-dashboard-*` headers defined by the module.
@@ -43,12 +47,12 @@ These controls are defined in the optional SQL/Edge Function reference and have 
 - Verification requires a `consumeNonce` callback. The store must atomically insert a unique `(siteId, keyId, nonce)` only while `expiresAt > storeNow`, then return `{ accepted: true, consumedAt: storeNowUnixSeconds }`; duplicates or expired decisions return `{ accepted: false }`. `expiresAt` is exclusive, and the store clock must be within the supplied five-second tolerance of `verifiedAt`. The verifier rechecks freshness after asynchronous cryptography and rejects late or clock-skewed store acknowledgements. Production implementations must use a durable shared store; an in-memory `Set` or process-local map is not sufficient across instances or restarts. The verifier fails closed if the replay store is unavailable.
 - A valid signature authenticates the dashboard service request; it does not grant provider permissions. The adapter must still resolve the signed actor and site and authorize the exact operation on every request.
 
-The default Web Crypto provider uses the global Web Crypto API and falls back to Node's built-in `node:crypto` Web Crypto implementation on Node 18. This PR adds the protocol primitive and wires it into the read-only Node adapter example. It does **not** yet provision per-site keys, persist encrypted key material, or make the optional Supabase Edge Function sign outbound requests. Until those pieces are implemented and tested, the reference dashboard is not connected to live site adapters.
+The signed-request primitive uses global Web Crypto and falls back to Node's built-in `node:crypto` Web Crypto implementation on Node 18. It is wired into the read-only Node adapter example. The separate AES-256-GCM credential-encryption primitive is also tested, but neither primitive is wired into the optional Supabase Edge Function yet. The repository does **not** yet provision per-site keys, persist encrypted key material in Supabase, or make the control plane sign/verify live adapter requests. Until those pieces are implemented and tested, the reference dashboard is not connected to live site adapters.
 
 ## Not yet implemented
 
 - Dashboard UI provider-connection wizard and secure connection storage.
-- Production per-site key provisioning, encrypted credential storage, control-plane signing integration and automated key-rotation workflow.
+- Production per-site key provisioning, encrypted credential database storage, control-plane signing integration and automated key-rotation workflow.
 - Full HTTP operation transport connecting the browser dashboard to provider drivers.
 - Provider-specific OAuth onboarding, Cloudflare KV/R2 drivers and provider credential rotation UI.
 - Production deployment, penetration testing and cross-tenant end-to-end tests.

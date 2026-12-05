@@ -3,7 +3,7 @@
 > Canonical product brief for human contributors and AI coding agents. Read this before changing architecture, UI, APIs, connectors or roadmap scope.
 
 **Repository:** `mmukeshbabu2010-dot/Admin-dashboard`  
-**Known development branch:** `feature/signed-adapter-request-auth`  
+**Known development branch:** `feature/encrypted-adapter-credentials`  
 **Last updated:** 2026-12-05  
 **Status:** Prototype / foundation; not production-ready.
 
@@ -59,9 +59,16 @@ These are server-side building blocks, not one-click integrations. Owners still 
 ### Optional Supabase control plane
 The reference implementation includes Supabase Auth integration, organization/site membership tables, RLS, DNS TXT ownership challenges, an Edge Function API and transactional database RPCs for pairing creation/verification. It backfills starter workspaces for existing Auth users, scopes site-specific audit rows to site members, serializes per-user pairing limits, and provides a service-role-only ownership-transfer preparation step before Auth-user offboarding. This control plane is not yet wired into the static dashboard UI and DNS verification does not mean an adapter is installed.
 
+### Security primitives (not yet wired into the live control plane)
+- `security/signed-requests.mjs`: HMAC-SHA-256 signing/verification with site-bound key records, freshness checks and a strict durable replay-store callback contract.
+- `security/credential-encryption.mjs`: AES-256-GCM envelope encryption with a fresh IV and site/key/KEK-version-bound additional authenticated data.
+- `docs/key-provisioning-design.md`: one-time bootstrap-token exchange, server-only key custody, rotation/revocation and adapter-initiated network direction.
+
+These primitives are tested independently. They do not yet provision real keys, store them in Supabase, or make live adapter requests.
+
 ### Security requirements
 - Provider secrets stay server-side; never send them to the browser or localStorage.
-- Use HTTPS, authenticated, short-lived, site-scoped requests; future adapter transport must be signed and replay-resistant.
+- Use HTTPS, authenticated, site-scoped requests; the HMAC signing/verifier primitive is implemented, but production key provisioning and live transport are not.
 - Verify site ownership; support credential rotation, revocation and suspension.
 - Enforce actor/workspace/site/role/operation authorization on every request.
 - Use explicit capability and operation allowlists; validate bounded input.
@@ -116,7 +123,9 @@ Work in small, reviewable increments. Do not skip security prerequisites to reac
 - [ ] Connect the static dashboard to a persistent authenticated registry.
 - [x] Add a server-only HMAC-SHA-256 request-signing/verifier primitive with site/actor/method/path/body binding, timestamp checks, key IDs and mandatory durable nonce-consumption callback.
 - [x] Wire the read-only Node adapter example to require signed request verification and reject replayed requests.
-- [ ] Implement production site-scoped key provisioning, encrypted credential storage, control-plane outbound signing, durable nonce storage, rotation and revocation.
+- [x] Add server-only AES-256-GCM credential encryption with site/key-bound additional authenticated data and a Node 18 Web Crypto fallback.
+- [x] Document the one-time bootstrap-token flow and server-side key custody design.
+- [ ] Implement production site-scoped key provisioning, encrypted credential database storage, control-plane activation/proof-of-possession endpoints, durable nonce storage, rotation and revocation.
 - [ ] Complete end-to-end tenant-isolation tests against a real Supabase project and a second provider.
 - [ ] Implement live adapter capability discovery and health checks.
 
@@ -170,7 +179,7 @@ Work in small, reviewable increments. Do not skip security prerequisites to reac
 
 ### Not implemented / not proven
 - Production identity/session lifecycle and persistent registry connected to the static UI.
-- Production key provisioning/encrypted credential storage, Supabase Edge Function outbound signing, durable replay-store deployment and automated rotation/revocation. The reusable signing/verifier primitive and Node adapter example now exist, but they are not yet wired into the control plane.
+- Production key provisioning/encrypted credential database storage, Supabase Edge Function bootstrap/confirmation/signing routes, durable replay-store deployment and automated rotation/revocation. The signing/verifier and AES-GCM encryption primitives and their design docs exist, but they are not yet wired into the control plane.
 - Live provider connection wizard and secure credential configuration.
 - Full live operation transport and production write endpoints.
 - Working CMS, media, e-commerce, analytics, SEO and deployment modules.
@@ -178,7 +187,7 @@ Work in small, reviewable increments. Do not skip security prerequisites to reac
 - Production hosting, monitoring, backups and incident response.
 
 ### Validation baseline for this update
-Node.js v24.22.1 is available in the remote workbench. The complete Node suite passed after the signed-request primitive and adapter changes (62 tests, 0 failures). Every JavaScript file listed by the package `check` script passed `node --check` individually. The remote workbench did not have the `npm` executable, so `npm test` and `npm run check` were not invoked as npm commands. This does not validate PostgreSQL execution, Supabase Edge Function deployment, browser UI behavior or live provider connectivity.
+Node.js v24.22.1 is available in the remote workbench. The complete Node suite passed after the signed-request, adapter and credential-encryption changes (68 tests, 0 failures). Every JavaScript file listed by the package `check` script passed `node --check` individually. The remote workbench did not have the `npm` executable, so `npm test` and `npm run check` were not invoked as npm commands. This does not validate PostgreSQL execution, Supabase Edge Function deployment, browser UI behavior or live provider connectivity.
 
 ## 6. UI/UX direction
 
@@ -218,7 +227,7 @@ Suggested navigation: Overview (Dashboard, Websites, Activity); Website Manageme
 
 ## 8. Immediate next milestone
 
-Continue Phase 1 with **production key provisioning and control-plane signing**. The HMAC-SHA-256 envelope and Node adapter verifier are now reference primitives, but the optional Supabase Edge Function does not yet sign outbound requests and no per-site key is provisioned or encrypted at rest. Next, design key creation/exchange, server-only encrypted key custody, durable atomic nonce storage, rotation/revocation and a testable control-plane-to-adapter vertical slice. Do not enable live adapter traffic until those pieces and real cross-site isolation tests are complete.
+Continue Phase 1 with the **one-time bootstrap-token exchange and encrypted per-site key lifecycle** described in `docs/key-provisioning-design.md`. Implement service-role-only pairing/key tables and transactional RPCs, then add Supabase Edge Function activation and proof-of-possession routes plus a Node bootstrap client. Prefer adapter-initiated polling to the fixed control-plane origin rather than dashboard-side fetches to arbitrary site URLs. Do not enable live adapter traffic until durable nonce storage, rotation/revocation and real cross-site isolation tests are complete.
 
 Do not start CMS or commerce write features before this security boundary exists.
 
@@ -230,7 +239,7 @@ Do not start CMS or commerce write features before this security boundary exists
 - Capability-driven: UI reflects adapter capabilities and user permissions.
 - Long-term ambition: universal management platform and connector/module ecosystem.
 - Visual direction: clean indigo, soft white and deep navy; gold-heavy luxury styling rejected.
-- Current implementation truth: provider connector building blocks, optional DNS-ownership control plane and a signed-request protocol/verifier primitive exist. Production key provisioning, Supabase outbound signing, durable replay-store deployment and real website management remain future work.
-- PR #2 established the universal platform foundation; PR #3 (modal accessibility/mobile stabilization) is merged into `main` as `34fc5a1`. The signed-request primitive is being developed separately; verify live GitHub state before assuming branch/PR status. Never merge without explicit owner approval.
+- Current implementation truth: provider connector building blocks, optional DNS-ownership control plane, signed-request protocol/verifier primitive and AES-256-GCM credential-encryption primitive exist. Production key provisioning, Supabase activation/signing routes, durable replay-store deployment and real website management remain future work.
+- PR #2 established the universal platform foundation; PR #3 (modal accessibility/mobile stabilization) is merged as `34fc5a1`; PR #4 (signed adapter request protocol) is merged as `4afbccadef5c`. PR #6 is the encrypted credential primitive/design follow-up. Verify live GitHub state before assuming branch/PR status. Never merge without explicit owner approval.
 
 **Source of truth:** This file describes intended direction and the last validated baseline. Actual code and freshly run tests determine what exists today. If code and documentation disagree, investigate and update the document; never pretend a feature exists.
