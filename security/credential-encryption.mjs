@@ -2,7 +2,7 @@
 if (typeof window !== "undefined") throw new Error("Credential encryption utilities are server-only");
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder();
+const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 const VERSION = 1;
 const ALGORITHM = "AES-256-GCM";
 
@@ -46,10 +46,26 @@ function encryptionKeyBytes(value) {
 }
 
 function credentialBytes(value) {
-  if (typeof value !== "string" || encoder.encode(value).byteLength < 32) {
+  if (typeof value !== "string") {
     throw new TypeError("Credential must be a string containing at least 32 UTF-8 bytes");
   }
-  return encoder.encode(value);
+  for (let index = 0; index < value.length; index += 1) {
+    const unit = value.charCodeAt(index);
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      const next = value.charCodeAt(index + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) {
+        throw new TypeError("Credential must not contain unpaired UTF-16 surrogates");
+      }
+      index += 1;
+    } else if (unit >= 0xdc00 && unit <= 0xdfff) {
+      throw new TypeError("Credential must not contain unpaired UTF-16 surrogates");
+    }
+  }
+  const bytes = encoder.encode(value);
+  if (bytes.byteLength < 32) {
+    throw new TypeError("Credential must be a string containing at least 32 UTF-8 bytes");
+  }
+  return bytes;
 }
 
 function validateIdentity(siteId, keyId, encryptionKeyId) {

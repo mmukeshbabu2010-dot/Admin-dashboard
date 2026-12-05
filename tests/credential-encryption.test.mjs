@@ -46,10 +46,21 @@ test("rejects ciphertext and IV tampering", async () => {
   await assert.rejects(decrypt({ ...encrypted, iv }), /credential_decryption_failed/);
 });
 
-test("rejects invalid key material and undersized credentials", async () => {
+test("rejects invalid key material, undersized credentials and unpaired surrogates", async () => {
   await assert.rejects(encryptCredential({ secret, keyEncryptionKey: new Uint8Array(16), ...identity }), /exactly 32 bytes/);
   await assert.rejects(encryptCredential({ secret: "short", keyEncryptionKey, ...identity }), /at least 32 UTF-8 bytes/);
+  await assert.rejects(encryptCredential({ secret: `${"a".repeat(32)}\ud800`, keyEncryptionKey, ...identity }), /unpaired UTF-16 surrogates/);
+  await assert.rejects(encryptCredential({ secret: `${"a".repeat(32)}\udc00`, keyEncryptionKey, ...identity }), /unpaired UTF-16 surrogates/);
+  const pairedSurrogateSecret = `${"a".repeat(32)}\ud83d\ude00`;
+  const pairedSurrogateEnvelope = await envelope({ secret: pairedSurrogateSecret });
+  assert.equal(await decrypt(pairedSurrogateEnvelope), pairedSurrogateSecret);
   await assert.rejects(encryptCredential({ secret, keyEncryptionKey, ...identity, siteId: "../site" }), /Invalid site ID/);
+});
+
+test("preserves a leading Unicode BOM through encryption and decryption", async () => {
+  const bomSecret = `\ufeff${secret}`;
+  const encrypted = await envelope({ secret: bomSecret });
+  assert.equal(await decrypt(encrypted), bomSecret);
 });
 
 test("uses Node's built-in Web Crypto when the global crypto property is unavailable", async () => {
