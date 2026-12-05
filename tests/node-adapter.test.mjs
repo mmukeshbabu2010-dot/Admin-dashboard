@@ -27,6 +27,16 @@ test("rejects unauthenticated requests", async () => {
   assert.equal(result.body.error, "unauthenticated");
 });
 
+test("returns the same public authentication failure for missing site config and invalid signatures", async () => {
+  const missingConfig = await invoke(makeHandler({ verifyRequest: async () => null }));
+  const invalidSignature = await invoke(makeHandler({ verifyRequest: async () => {
+    const error = new Error("invalid_signature"); error.status = 401; throw error;
+  } }));
+  assert.equal(missingConfig.status, 401);
+  assert.equal(invalidSignature.status, 401);
+  assert.deepEqual(missingConfig.body, invalidSignature.body);
+});
+
 test("does not disclose sites the user cannot resolve", async () => {
   const result = await invoke(makeHandler({ resolveSite: async () => null }));
   assert.equal(result.status, 404);
@@ -114,11 +124,11 @@ test("verifies a real signed request before resolving and authorizing the actor"
       expectedSiteId: context.siteId,
       keys: { "site-key-v1": { siteId: "site_123", secret: key } },
       now: timestamp,
-      consumeNonce: async ({ siteId, keyId, nonce }) => {
+      consumeNonce: async ({ siteId, keyId, nonce, verifiedAt }) => {
         const value = `${siteId}:${keyId}:${nonce}`;
-        if (used.has(value)) return false;
+        if (used.has(value)) return { accepted: false };
         used.add(value);
-        return true;
+        return { accepted: true, consumedAt: verifiedAt };
       },
     }),
   });
@@ -140,11 +150,11 @@ test("rejects the same signed adapter request when its nonce is replayed", async
     verifyRequest: (request, context) => verifyDashboardRequest({
       headers: request.headers, ...context, expectedSiteId: context.siteId,
       keys: { "site-key-v1": { siteId: "site_123", secret: key } }, now: timestamp,
-      consumeNonce: async ({ siteId, keyId, nonce }) => {
+      consumeNonce: async ({ siteId, keyId, nonce, verifiedAt }) => {
         const value = `${siteId}:${keyId}:${nonce}`;
-        if (used.has(value)) return false;
+        if (used.has(value)) return { accepted: false };
         used.add(value);
-        return true;
+        return { accepted: true, consumedAt: verifiedAt };
       },
     }),
   });

@@ -7,6 +7,7 @@ if (typeof window !== "undefined") throw new Error("Signed request utilities are
 const encoder = new TextEncoder();
 export const SIGNED_REQUEST_MAX_BODY_BYTES = 64 * 1024;
 export const SIGNED_REQUEST_CLOCK_SKEW_SECONDS = 60;
+export const SIGNED_REQUEST_STORE_CLOCK_TOLERANCE_SECONDS = 5;
 export const SIGNED_REQUEST_HEADERS = Object.freeze({
   keyId: "x-dashboard-key-id",
   siteId: "x-dashboard-site-id",
@@ -21,7 +22,7 @@ export class SignedRequestError extends Error {
     super(code);
     this.name = "SignedRequestError";
     this.code = code;
-    this.status = code === "replay_store_unavailable" ? 503 : 401;
+    this.status = code === "replay_store_unavailable" || code === "replay_store_clock_invalid" ? 503 : 401;
   }
 }
 
@@ -150,13 +151,16 @@ export async function signDashboardRequest({
 
 export async function verifyDashboardRequest({
   headers, method, path, body = new Uint8Array(), expectedSiteId, keys,
-  now = Math.floor(Date.now() / 1000), maxClockSkewSeconds = SIGNED_REQUEST_CLOCK_SKEW_SECONDS,
+  now, clock = () => (now ?? Math.floor(Date.now() / 1000)),
+  maxClockSkewSeconds = SIGNED_REQUEST_CLOCK_SKEW_SECONDS,
   consumeNonce, cryptoProvider,
 }) {
   if (typeof consumeNonce !== "function") throw new TypeError("A durable atomic consumeNonce callback is required");
-  if (!Number.isSafeInteger(now) || !Number.isSafeInteger(maxClockSkewSeconds) || maxClockSkewSeconds < 1 || maxClockSkewSeconds > 300) {
+  if (typeof clock !== "function" || !Number.isSafeInteger(maxClockSkewSeconds) || maxClockSkewSeconds < 1 || maxClockSkewSeconds > 300) {
     throw new TypeError("Invalid signed request clock configuration");
   }
+  const initialNow = clock();
+  if (!Number.isSafeInteger(initialNow)) throw new TypeError("Invalid signed request clock value");
   const crypto = await cryptoApi(cryptoProvider);
   const keyId = readHeader(headers, SIGNED_REQUEST_HEADERS.keyId);
   const siteId = readHeader(headers, SIGNED_REQUEST_HEADERS.siteId);
@@ -170,12 +174,12 @@ export async function verifyDashboardRequest({
   try { validateIdentity({ keyId, siteId, actorId, method, path, timestamp, nonce }); }
   catch { throw new SignedRequestError("invalid_signed_request"); }
   if (siteId !== expectedSiteId) throw new SignedRequestError("site_mismatch");
-  if (Math.abs(now - timestamp) > maxClockSkewSeconds) throw new SignedRequestError("request_expired");
+  if (Math.abs(initialNow - timestamp) > maxClockSkewSeconds) throw new SignedRequestError("request_expired");
   const record = keyRecord(keys, keyId);
   const secret = record && typeof record === "object" ? record.secret : null;
   if (!record || typeof record !== "object" || record.siteId !== siteId || !secret ||
-      (record.notBefore !== undefined && (!Number.isSafeInteger(record.notBefore) || now < record.notBefore)) ||
-      (record.notAfter !== undefined && (!Number.isSafeInteger(record.notAfter) || now > record.notAfter))) {
+      (record.notBefore !== undefined && (!Number.isSafeInteger(record.notBefore) || initialNow < record.notBefore)) ||
+      (record.notAfter !== undefined && (!Number.isSafeInteger(record.notAfter) || initialNow > record.notAfter))) {
     throw new SignedRequestError("unknown_or_inactive_key");
   }
   const signature = fromHex(signatureText);
@@ -190,11 +194,26 @@ export async function verifyDashboardRequest({
     valid = await crypto.subtle.verify("HMAC", key, signature, encoder.encode(canonical));
   } catch { valid = false; }
   if (!valid) throw new SignedRequestError("invalid_signature");
-  // expiresAt is an exclusive deadline; retain the nonce through the last accepted second.
-  const expiresAt = Math.max(now, timestamp) + maxClockSkewSeconds + 1;
-  let accepted;
-  try { accepted = await consumeNonce({ siteId, keyId, nonce, expiresAt }); }
-  catch { throw new SignedRequestError("replay_store_unavailable"); }
-  if (accepted !== true) throw new SignedRequestError("replayed_request");
+  // Recheck after asynchronous cryptography so a request cannot age out while being verified.
+  const verifiedAt = clock();
+  if (!Number.isSafeInteger(verifiedAt)) throw new TypeError("Invalid signed request clock value");
+  if (Math.abs(verifiedAt - timestamp) > maxClockSkewSeconds) throw new SignedRequestError("request_expired");
+  if ((record.notBefore !== undefined && verifiedAt < record.notBefore) ||
+      (record.notAfter !== undefined && verifiedAt > record.notAfter)) throw new SignedRequestError("unknown_or_inactive_key");
+
+  // expiresAt is exclusive. Keep a small clock-skew buffer for the atomic replay-store decision.
+  const expiresAt = Math.max(verifiedAt, timestamp) + maxClockSkewSeconds + SIGNED_REQUEST_STORE_CLOCK_TOLERANCE_SECONDS + 1;
+  let consumed;
+  try {
+    consumed = await consumeNonce({
+      siteId, keyId, nonce, expiresAt, verifiedAt,
+      storeClockToleranceSeconds: SIGNED_REQUEST_STORE_CLOCK_TOLERANCE_SECONDS,
+    });
+  } catch { throw new SignedRequestError("replay_store_unavailable"); }
+  if (!consumed || consumed.accepted !== true) throw new SignedRequestError("replayed_request");
+  if (!Number.isSafeInteger(consumed.consumedAt) || consumed.consumedAt >= expiresAt ||
+      Math.abs(consumed.consumedAt - verifiedAt) > SIGNED_REQUEST_STORE_CLOCK_TOLERANCE_SECONDS) {
+    throw new SignedRequestError("replay_store_clock_invalid");
+  }
   return Object.freeze({ siteId, actorId, keyId, issuedAt: timestamp, nonce });
 }

@@ -21,11 +21,11 @@ const request = {
 
 function nonceStore() {
   const used = new Set();
-  return async ({ siteId, keyId, nonce }) => {
+  return async ({ siteId, keyId, nonce, verifiedAt }) => {
     const value = `${siteId}:${keyId}:${nonce}`;
-    if (used.has(value)) return false;
+    if (used.has(value)) return { accepted: false };
     used.add(value);
-    return true;
+    return { accepted: true, consumedAt: verifiedAt };
   };
 }
 
@@ -144,9 +144,36 @@ test("passes a replay-store expiry that covers the accepted timestamp window", a
   let stored;
   await verify(headers, {
     now: request.timestamp + 10,
-    consumeNonce: async (entry) => { stored = entry; return true; },
+    consumeNonce: async (entry) => { stored = entry; return { accepted: true, consumedAt: entry.verifiedAt }; },
   });
-  assert.equal(stored.expiresAt, request.timestamp + 71);
+  assert.equal(stored.expiresAt, request.timestamp + 76);
+  assert.equal(stored.verifiedAt, request.timestamp + 10);
+  assert.equal(stored.storeClockToleranceSeconds, 5);
+});
+
+test("rechecks freshness after asynchronous signature verification", async () => {
+  const headers = await signed();
+  let calls = 0;
+  let nonceConsumed = false;
+  await assert.rejects(verify(headers, {
+    clock: () => (calls++ === 0 ? request.timestamp : request.timestamp + 61),
+    consumeNonce: async () => { nonceConsumed = true; return { accepted: true, consumedAt: request.timestamp + 61 }; },
+  }), { code: "request_expired" });
+  assert.equal(nonceConsumed, false);
+});
+
+test("rejects a replay-store acknowledgement committed after its exclusive expiry", async () => {
+  const headers = await signed();
+  await assert.rejects(verify(headers, {
+    consumeNonce: async (entry) => ({ accepted: true, consumedAt: entry.expiresAt }),
+  }), { code: "replay_store_clock_invalid", status: 503 });
+});
+
+test("rejects a replay store whose clock differs beyond the allowed tolerance", async () => {
+  const headers = await signed();
+  await assert.rejects(verify(headers, {
+    consumeNonce: async (entry) => ({ accepted: true, consumedAt: entry.verifiedAt + entry.storeClockToleranceSeconds + 1 }),
+  }), { code: "replay_store_clock_invalid", status: 503 });
 });
 
 test("supports a key ring and enforces key validity windows", async () => {

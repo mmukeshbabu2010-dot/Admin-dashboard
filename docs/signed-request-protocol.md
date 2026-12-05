@@ -44,7 +44,7 @@ The signature is HMAC-SHA-256 over that canonical message. The method is upperca
 2. Require the signed `site-id` to match the site selected by the adapter route and server configuration.
 3. Reject timestamps outside the default 60-second clock-skew window. Integrations may lower or raise the limit up to 300 seconds.
 4. Verify the HMAC using Web Crypto's verification operation.
-5. Atomically consume `(siteId, keyId, nonce)` in a durable replay store. The callback must return `true` only for the first use. `expiresAt` is an exclusive deadline; retain the nonce through `expiresAt - 1` so it remains present throughout the verifier's inclusive freshness window.
+5. After HMAC verification, recheck freshness using the verifier clock. Then atomically consume `(siteId, keyId, nonce)` in a durable replay store. The callback receives `verifiedAt`, an exclusive `expiresAt`, and `storeClockToleranceSeconds`. It must use the store's own clock and atomically require `expiresAt > storeNow` plus a unique insert. Return `{ accepted: true, consumedAt: storeNowUnixSeconds }` only if both checks pass; otherwise return `{ accepted: false }`. The store clock must be within the supplied tolerance of `verifiedAt`. The verifier rejects a late or clock-skewed acknowledgement.
 6. Fail closed if the replay store is missing, unavailable, or reports a duplicate. Never substitute an in-memory map in production.
 7. After verification, resolve the actor and site and run operation-level authorization. Never treat a signed actor assertion as permission to perform every operation.
 

@@ -79,8 +79,10 @@ import { createDashboardAdapter } from "./handler.mjs";
 // This lookup uses a trusted server-side registry, never request-supplied key data.
 const adapter = createDashboardAdapter({
   verifyRequest: async (request, context) => {
-    const siteConfig = await loadSiteAdapterConfig(context.siteId);
-    if (!siteConfig || siteConfig.siteId !== context.siteId) throw new Error("site_config_mismatch");
+    let siteConfig;
+    try { siteConfig = await loadSiteAdapterConfig(context.siteId); }
+    catch { const error = new Error("site_config_unavailable"); error.status = 503; throw error; }
+    if (!siteConfig || siteConfig.siteId !== context.siteId) return null;
     return verifyDashboardRequest({
       headers: request.headers,
       ...context,
@@ -96,7 +98,7 @@ const adapter = createDashboardAdapter({
 });
 ```
 
-`loadSiteAdapterConfig`, `siteConfig.keyRing`, `siteConfig.replayStore`, `resolveSite`, `authorize`, `getCapabilities` and `dispatch` are application-owned server functions; they are not provided by this repository. The trusted lookup must return a configuration pinned to the requested site. Every key-ring record must include the matching `siteId` as well as its secret and optional validity window; the verifier rejects a key record bound to another site. Never pass one unscoped global key ring to a multi-site adapter. The replay store must be shared, durable and atomic, and must treat `expiresAt` as an exclusive deadline (retain the nonce through `expiresAt - 1`). The current example exposes only GET health/capabilities routes and signs an empty body. Future write routes must read bounded raw request bytes and pass those exact bytes to the verifier before parsing or dispatching them. The actor ID returned by signature verification is trusted only as a dashboard assertion; the site's `authorize` callback must still enforce its own user/site/operation rules.
+`loadSiteAdapterConfig`, `siteConfig.keyRing`, `siteConfig.replayStore`, `resolveSite`, `authorize`, `getCapabilities` and `dispatch` are application-owned server functions; they are not provided by this repository. The trusted lookup must return a configuration pinned to the requested site. A missing or mismatched site configuration returns `null`, so the adapter emits the same public `401 unauthenticated` response as an invalid signature; do not throw a distinguishable 500 for an unknown site. Every key-ring record must include the matching `siteId` as well as its secret and optional validity window; the verifier rejects a key record bound to another site. Never pass one unscoped global key ring to a multi-site adapter. The replay store must be shared, durable and atomic. Its `consumeOnce` operation must use the store's own clock and atomically require both a unique `(siteId, keyId, nonce)` insert and `expiresAt > storeNow`; it must return `{ accepted: true, consumedAt: storeNowUnixSeconds }` only when both checks pass, or `{ accepted: false }` otherwise. `expiresAt` is exclusive, and the store clock must remain within the verifier-provided `storeClockToleranceSeconds` of `verifiedAt`. The verifier rejects late or clock-skewed store acknowledgements. The current example exposes only GET health/capabilities routes and signs an empty body. Future write routes must read bounded raw request bytes and pass those exact bytes to the verifier before parsing or dispatching them. The actor ID returned by signature verification is trusted only as a dashboard assertion; the site's `authorize` callback must still enforce its own user/site/operation rules.
 
 The protocol module supports key IDs and validity windows for rotation. The control-plane key provisioning, encrypted key storage and outbound signer integration are not yet implemented, so this example is a verifier integration pattern, not a live one-click connection.
 
