@@ -873,16 +873,11 @@
     });
   }
 
-  function loadAll() {
-    const names = CONFIG.resources.map((resource) => resource.name);
-    return Promise.all(names.map((name) => loadResource(name)));
-  }
-
   function loadCurrent() {
-    if (state.view === "overview") return Promise.all(["orders", "users", "tickets"].filter((name) => resByName(name)).map(loadResource));
-    if (state.view === "analytics") return Promise.all(["posts", "products", "orders"].filter((name) => resByName(name)).map(loadResource));
-    if (state.view === "resource" && state.resource) return loadResource(state.resource);
-    return Promise.resolve([]);
+    const names = window.AdminViewLoadPlan.resourcesForView(
+      state.view, state.resource, CONFIG.resources, CONFIG.viewResources
+    );
+    return Promise.all(names.map(loadResource));
   }
 
   /* ---------- navigation ---------- */
@@ -946,7 +941,7 @@
       const button = target;
       if (button.disabled) return;
       button.disabled = true;
-      loadAll().then((results) => {
+      loadCurrent().then((results) => {
         const failed = results.filter((result) => !result.ok);
         if (failed.length) {
           toast("Refresh failed: " + failed.map((result) => result.name).join(", "), "error");
@@ -1195,5 +1190,5 @@
   applySiteOverrides();
   applyTheme();
   renderApp();
-  if (state.authed) loadAll();
+  if (state.authed) loadCurrent();
 })();
