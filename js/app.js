@@ -192,7 +192,7 @@
   }
 
   function pageSubtitle() {
-    if (state.view === "overview") return rangeLabel();
+    if (state.view === "overview") return "Workspace status and available modules";
     if (state.view === "analytics") return "Posts, products and sales";
     if (state.view === "sites") return "One control center for all your websites";
     if (state.view === "settings") return "Connection, site and data";
@@ -274,41 +274,55 @@
 
   /* ---------- overview ---------- */
   function overviewHtml() {
-    const orders = state.cache.orders;
-    if (state.errors.orders) {
-      return '<section class="panel"><div class="panel-head"><h2>Overview</h2></div><div class="panel-body">'
-        + errorState(state.errors.orders, "orders") + "</div></section>";
-    }
-    if (!orders) {
-      const skeleton = '<div class="metric"><div class="skel" style="height:11px;width:55%"></div><div class="skel" style="height:22px;width:40%;margin-top:10px"></div></div>';
-      return '<div class="metrics">' + skeleton + skeleton + skeleton + skeleton + "</div>"
-        + '<div class="split"><section class="panel"><div class="panel-head"><h2>Revenue</h2></div><div class="panel-body"><div class="skel" style="height:190px"></div></div></section>'
-        + '<section class="panel"><div class="panel-head"><h2>Order status</h2></div><div class="panel-body"><div class="skel" style="height:190px"></div></div></section></div>';
-    }
-    const users = state.cache.users || [];
-    const tickets = state.cache.tickets || [];
-    const revenue = orders.filter((order) => order.status === "paid")
-      .reduce((sum, order) => sum + (Number(order.amount) || 0), 0);
-    const activeUsers = users.filter((user) => String(user.status).toLowerCase() === "active").length;
-    const openTickets = tickets.filter((ticket) => String(ticket.status).toLowerCase() === "open").length;
-    const auxiliaryErrors = ["users", "tickets"].filter((name) => state.errors[name]);
+    const model = window.AdminWorkspaceOverview.build({
+      brand: BRAND,
+      settings: SETTINGS,
+      resources: CONFIG.resources,
+      viewResources: CONFIG.viewResources,
+      cache: state.cache,
+      errors: state.errors
+    });
 
-    return '<div class="metrics">'
-      + metric("Revenue", esc(fmtMoney(revenue)), "Paid orders")
-      + metric("Orders", esc(fmtNum(orders.length)), "All time")
-      + metric("Active users", state.cache.users === undefined ? "—" : esc(fmtNum(activeUsers)), state.errors.users ? "Refresh failed · showing cached data" : users.length + " total")
-      + metric("Open tickets", state.cache.tickets === undefined ? "—" : esc(fmtNum(openTickets)), state.errors.tickets ? "Refresh failed · showing cached data" : tickets.length + " total")
-      + "</div>"
-      + auxiliaryErrors.map((name) => errorState(state.errors[name], name)).join("")
-      + '<div class="split">'
-      + '<section class="panel"><div class="panel-head"><h2>Revenue</h2><span class="muted">Last 6 months</span></div>'
-      + '<div class="panel-body">' + barChart(revenueByMonth(orders)) + "</div></section>"
-      + '<section class="panel"><div class="panel-head"><h2>Order status</h2></div>'
-      + '<div class="panel-body">' + breakdownHtml(orders) + "</div></section>"
-      + "</div>"
-      + '<section class="panel" style="margin-top:16px"><div class="panel-head"><h2>Recent orders</h2>'
-      + '<a class="link" href="#" data-act="nav" data-view="resource" data-res="orders">View all</a></div>'
-      + recentOrders(orders) + "</section>";
+    const cards = model.resources.map((resource) => {
+      let value = "—";
+      let note = "Loading records…";
+      let status = '<span class="workspace-state">Loading</span>';
+      if (resource.status === "ready") {
+        value = esc(fmtNum(resource.count));
+        note = resource.count === 1 ? "1 record available" : "Records available";
+        status = '<span class="workspace-state ready">Available</span>';
+      } else if (resource.status === "error") {
+        value = resource.count === null ? "—" : esc(fmtNum(resource.count));
+        note = resource.count === null ? "Could not load this module" : "Showing cached records · refresh failed";
+        status = '<span class="workspace-state error">Needs attention</span>';
+      }
+      const action = resource.status === "error"
+        ? '<button class="workspace-retry" type="button" data-act="retry" data-res="' + esc(resource.name) + '">Retry</button>'
+        : '<a class="workspace-open" href="#" data-act="nav" data-view="resource" data-res="' + esc(resource.name) + '" aria-label="Open ' + esc(resource.label) + '">Open ' + icon("right", 13) + '</a>';
+      return '<article class="workspace-resource">'
+        + '<div class="workspace-resource-top"><span class="workspace-resource-icon">' + icon(resource.icon || "box", 18) + '</span>' + status + '</div>'
+        + '<h3>' + esc(resource.label) + '</h3><strong class="workspace-resource-count">' + value + '</strong>'
+        + '<p>' + esc(note) + '</p><div class="workspace-resource-action">' + action + '</div></article>';
+    }).join("");
+
+    const modules = model.resources.length
+      ? '<div class="workspace-resource-grid" aria-live="polite">' + cards + '</div>'
+      : '<div class="panel"><div class="empty">' + icon("box") + '<p><strong>No overview modules configured.</strong></p><p>Add supported resources to <code>viewResources.overview</code> in the configuration to show them here.</p></div></div>';
+
+    const siteLine = model.siteUrl
+      ? '<p class="workspace-site-url">' + icon("globe", 14) + '<span>' + esc(model.siteUrl) + '</span></p>'
+      : '<p class="workspace-site-url muted">No primary website URL configured</p>';
+
+    return '<section class="workspace-context" aria-label="Workspace context">'
+      + '<div class="workspace-context-main"><p class="eyebrow">WORKSPACE</p><h2>' + esc(model.name) + '</h2>'
+      + '<p>' + esc(model.tagline || "Manage the resources exposed by your website integration.") + '</p>' + siteLine + '</div>'
+      + '<div class="workspace-context-side"><span class="workspace-mode">' + esc(model.modeLabel) + '</span>'
+      + '<strong>' + esc(model.connectionTitle) + '</strong><p>' + esc(model.connectionNote) + '</p>'
+      + '<a class="link" href="#" data-act="nav" data-view="settings">Connection settings ' + icon("right", 12) + '</a></div>'
+      + '</section>'
+      + '<div class="workspace-section-head"><div><h2>Available modules</h2><p>Only resources configured for this workspace are shown.</p></div>'
+      + '<span class="muted">' + model.resources.length + (model.resources.length === 1 ? " module" : " modules") + '</span></div>'
+      + modules;
   }
 
   function metric(label, value, note) {
