@@ -63,6 +63,12 @@ window.ADMIN_CONFIG = {
 
   /* ---- Sections & fields ------------------------------------------------ */
   /* icon: one of overview | users | orders | posts | products | portfolio | tickets | settings | inbox | box | chart | folder | file | star | dot */
+  // Data required by each built-in view; sites can override this mapping as capabilities evolve.
+  viewResources: {
+    overview: ["orders", "users", "tickets"],
+    analytics: ["posts", "products", "orders"]
+  },
+
   resources: [
     {
       name: "users", label: "Users", singular: "user", icon: "users", idField: "id",
