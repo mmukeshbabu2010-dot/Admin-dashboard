@@ -142,6 +142,7 @@
     serverPaged: {},
     requestIds: {},
     requestSequence: 0,
+    reloadPending: false,
     authed: !Api.authRequired() || !!Api.token()
   };
 
@@ -698,7 +699,7 @@
       + '<section class="panel"><div class="panel-head"><h2>Connection</h2></div><div class="panel-body">'
       + '<dl class="defs">' + rows + "</dl>"
       + '<div class="panel-actions"><button class="btn" data-act="test">Test connection</button>'
-      + '<button class="btn" data-act="reload-data">Reload all configured data</button></div>'
+      + '<button class="btn" data-act="reload-data"' + (state.reloadPending ? ' disabled' : '') + '>Reload all configured data</button></div>'
       + '<p class="hint">To point this dashboard at your platform, edit <code>js/config.js</code> and set <code>settings.demoMode</code> to <code>false</code>.</p>'
       + "</div></section>"
       + '<section class="panel"><div class="panel-head"><h2>API token</h2></div><div class="panel-body">'
@@ -837,7 +838,7 @@
       refreshTable();
       updateSub();
     }
-    if (state.view === "overview" || state.view === "analytics" || state.view === "settings") {
+    if (window.AdminReloadState.shouldRerenderView(state.view)) {
       const view = $("#view");
       if (view) view.innerHTML = viewBody();
     }
@@ -880,6 +881,11 @@
     return Promise.all(names.map(loadResource));
   }
 
+  function updateReloadButton() {
+    const button = $('[data-act="reload-data"]');
+    if (button) button.disabled = state.reloadPending;
+  }
+
   // Explicit recovery action only; normal navigation and refresh remain view-scoped.
   function loadConfiguredResources() {
     const names = window.AdminViewLoadPlan.allConfiguredResources(CONFIG.resources);
@@ -887,6 +893,7 @@
   }
 
   function notifyReloadResults(results, successMessage) {
+    if (!window.AdminReloadState.shouldNotify(results)) return;
     const failed = results.filter((result) => !result.ok);
     if (failed.length) {
       toast("Reload failed: " + failed.map((result) => result.name).join(", "), "error");
@@ -974,14 +981,15 @@
     }
     if (act === "reload-data") {
       event.preventDefault();
-      const button = target;
-      if (button.disabled) return;
-      button.disabled = true;
+      if (state.reloadPending) return;
+      state.reloadPending = true;
+      updateReloadButton();
       loadConfiguredResources().then((results) => {
         if (!results.length) toast("No configured resources to reload");
         else notifyReloadResults(results, "All configured data reloaded");
       }).finally(() => {
-        button.disabled = false;
+        state.reloadPending = false;
+        updateReloadButton();
       });
       return;
     }
