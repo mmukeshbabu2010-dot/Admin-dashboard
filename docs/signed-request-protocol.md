@@ -1,13 +1,16 @@
-# Signed dashboard-to-site request protocol v1
+# Signed Dashboard-to-Site Request Protocol v1
 
-This document specifies the server-to-server request authentication primitive in `security/signed-requests.mjs`. It is a protocol foundation, not a complete production pairing or key-management system.
+**Implementation:** `security/signed-requests.mjs` contains the tested HMAC-SHA-256 signer/verifier primitive. `examples/node-adapter/handler.mjs` uses an injected verification callback for read-only health/capability routes. The production control-plane signer, key provisioning and durable nonce-store deployment are not wired up.
+
+This is a protocol foundation, not a complete production pairing or key-management system. Pairing and key lifecycle are specified in [`signed-adapter-protocol.md`](signed-adapter-protocol.md) and [`key-provisioning-design.md`](key-provisioning-design.md).
 
 ## Trust model
 
 - The dashboard browser is untrusted and never receives an adapter signing secret.
-- The trusted dashboard control-plane server signs requests.
-- The website's server-side adapter verifies the signature, binds it to its configured site, consumes the nonce in durable storage, resolves the signed actor, and authorizes the exact operation.
-- Provider credentials remain in the website owner's server-side secret store. A valid dashboard signature does not bypass provider permissions.
+- A trusted dashboard server signs requests.
+- The website's server-side adapter verifies the signature, binds it to its configured site, consumes the nonce in durable storage, resolves the signed actor and authorizes the exact operation.
+- Provider credentials remain in the website owner's server-side secret store.
+- A valid dashboard signature does not bypass provider permissions.
 
 ## Required headers
 
@@ -36,24 +39,29 @@ dashboard-request-v1
 {lowercase-hex-sha256-of-raw-body}
 ```
 
-The signature is HMAC-SHA-256 over that canonical message. The method is uppercase. The path must be a canonical origin-relative path; absolute URLs, protocol-relative paths, fragments, backslashes, control characters, path traversal and ambiguous path encodings are rejected. The body is capped at 64 KiB by this primitive. The body must be signed and verified as the same raw bytes, before JSON parsing or transformation.
+The signature is HMAC-SHA-256 over that canonical message. The method is uppercase. The path must be a canonical origin-relative path; absolute URLs, protocol-relative paths, fragments, backslashes, control characters, path traversal and ambiguous path encodings are rejected. The primitive caps the body at 64 KiB. Sign and verify the same raw bytes before JSON parsing or transformation.
 
 ## Verification requirements
 
-1. Look up the key by `key-id` in the server-side key ring. Each key record must include its owning `siteId`, which must equal the signed site ID; then enforce its `notBefore` / `notAfter` validity window.
-2. Require the signed `site-id` to match the site selected by the adapter route and server configuration.
-3. Reject timestamps outside the default 60-second clock-skew window. Integrations may lower or raise the limit up to 300 seconds.
+1. Look up the key by key ID in a trusted server-side key ring. Each record must include its owning `siteId`, which must equal the signed site ID; enforce `notBefore` / `notAfter` validity windows.
+2. Require the signed site ID to match the site selected by the adapter route and server configuration.
+3. Reject timestamps outside the default 60-second clock-skew window. Integrations may configure a limit up to 300 seconds.
 4. Verify the HMAC using Web Crypto's verification operation.
-5. After HMAC verification, recheck freshness using the verifier clock. Then atomically consume `(siteId, keyId, nonce)` in a durable replay store. The callback receives `verifiedAt`, an exclusive `expiresAt`, and `storeClockToleranceSeconds`. It must use the store's own clock and atomically require `expiresAt > storeNow` plus a unique insert. Return `{ accepted: true, consumedAt: storeNowUnixSeconds }` only if both checks pass; otherwise return `{ accepted: false }`. The store clock must be within the supplied tolerance of `verifiedAt`. The verifier rejects a late or clock-skewed acknowledgement.
-6. Fail closed if the replay store is missing, unavailable, or reports a duplicate. Never substitute an in-memory map in production.
-7. After verification, resolve the actor and site and run operation-level authorization. Never treat a signed actor assertion as permission to perform every operation.
+5. Recheck freshness after asynchronous signature verification. Then atomically consume `(siteId, keyId, nonce)` in a durable replay store.
+6. The `consumeNonce` callback receives `verifiedAt`, an exclusive `expiresAt` and `storeClockToleranceSeconds`. It must use the store's own clock and atomically require `expiresAt > storeNow` plus a unique insert. Return `{ accepted: true, consumedAt: storeNowUnixSeconds }` only if both checks pass; otherwise return `{ accepted: false }`. The store clock must be within the supplied tolerance of `verifiedAt`.
+7. Fail closed if the replay store is missing, unavailable, late or reports a duplicate. Never substitute an in-memory map in production.
+8. After verification, resolve the actor and site and run operation-level authorization. A signed actor assertion is not blanket permission.
 
 ## Key management
 
-Use a unique random secret of at least 32 bytes per site. Keep it in server-side secret storage only. The key-ring record must bind the secret to that exact site ID; do not reuse an unscoped key ring across sites. Use distinct key IDs for rotation; allow the previous key only for a short, explicit overlap window, then revoke it. Audit key creation, activation, rotation and revocation without logging secret material.
+Use a unique random secret of at least 32 bytes per site and keep it in server-side secret storage only. The key-ring record must bind the secret to that exact site ID. Use distinct key IDs for rotation; accept a previous key only for an explicit short overlap, then revoke it. Audit lifecycle changes without logging secret material.
 
-The default crypto provider uses global Web Crypto and falls back to Node's built-in `node:crypto` Web Crypto implementation on Node 18. The repository now includes a separate AES-256-GCM credential-encryption primitive; see `key-provisioning-design.md`. It does not yet provide per-site key provisioning, a bootstrap-token exchange, encrypted credential database storage, a durable nonce-store implementation, or outbound signing in the optional Supabase Edge Function. Those are required before live adapter traffic can be enabled. Do not copy a development secret into browser configuration or source control.
+The primitive uses global Web Crypto and falls back to Node's built-in `node:crypto` Web Crypto implementation on Node 18. The repository also includes an AES-256-GCM credential-encryption primitive. Neither is wired to production key provisioning or the optional Supabase Edge Function's outbound signer. See [`key-provisioning-design.md`](key-provisioning-design.md).
 
 ## Current adapter example
 
-`examples/node-adapter/handler.mjs` requires an injected `verifyRequest` callback and currently exposes only GET health/capability routes. For those routes it signs an empty body. Future write routes must read bounded raw bytes, verify them before parsing, and pass the exact bytes to `verifyDashboardRequest`.
+`examples/node-adapter/handler.mjs` requires an injected `verifyRequest` callback and exposes only GET health/capability routes. The host application must supply the per-site key lookup, durable nonce store, site resolver and authorization functions. The example signs an empty body for those GET routes. Future write routes must verify bounded raw bytes before parsing and must add a separately versioned idempotency contract; do not add unsigned idempotency headers to v1.
+
+## Production readiness boundary
+
+The v1 signer/verifier code and tests do not provide a live dashboard-to-site connection. Per-site key provisioning, encrypted database storage, installation proof-of-possession, durable nonce-store deployment, control-plane outbound signing, key rotation/revocation and live integration tests remain required.
