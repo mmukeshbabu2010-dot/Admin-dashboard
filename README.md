@@ -33,7 +33,7 @@ Dashboard control plane (identity, workspaces, site registry, permissions)
 ### Dashboard UI (prototype)
 - Static HTML/CSS/JavaScript application with configuration-driven branding, resource fields and REST endpoint templates.
 - Demo mode with sample records stored in the current browser profile.
-- Configurable generic CRUD table/form shell, but the shipped sample resources and some Overview/Analytics displays are still shaped around an e-commerce-style demo.
+- Generic configuration-driven workspace Overview with module cards, loading/ready/error/empty states and honest Demo/API connection labels. The Analytics view and shipped sample resources still contain e-commerce/content-specific assumptions.
 - Website registry stores display metadata (name, HTTPS URL, provider choice and optional repository reference) in browser `localStorage`. It is a local scratchpad, not an authenticated or synchronized registry and does not connect a site.
 - In non-demo API mode, the legacy API client sends requests to the configured REST API. A user-supplied API token is tab-scoped in `sessionStorage`; it is JavaScript-accessible and is **not** a production server-side session.
 - Shared modal accessibility helper, keyboard focus handling, responsive navigation and reduced-motion styling.
@@ -46,13 +46,13 @@ Dashboard control plane (identity, workspaces, site registry, permissions)
 - `supabase/`: optional reference identity/control-plane migration and Edge Function. It is not deployed or wired to the static UI; capability/health routes explicitly report that an adapter is not configured.
 - `security/signed-requests.mjs` and `security/credential-encryption.mjs`: tested HMAC-SHA-256 request-signing/verification and AES-256-GCM encryption primitives. They are not yet connected to production key provisioning or live adapter transport.
 
-## Current development branches
+## Recent merged work and current PR
 
-The documentation refresh is being prepared on a branch based on the latest PR #7 head. At the time of review:
+- PR #7 — [view-scoped resource loading](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/7) — merged into `main` on 2026-12-06. It includes view-specific loading, explicit reload-all recovery, cache/request invalidation on token changes, persistent reload-pending state, stale-result notification suppression and protection for Settings edits.
+- PR #8 — [universal workspace overview](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/8) — merged into `main` on 2026-12-06. The Overview now renders configured workspace modules rather than assuming every site has orders/revenue.
+- PR #9 — [architecture and roadmap documentation refresh](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/9) — documentation-only PR; pending review/merge in this snapshot.
 
-- PR #7 — [view-scoped resource loading](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/7) — open; its branch includes an explicit all-resource recovery action and cache invalidation when API credentials change.
-- PR #8 — [universal workspace overview](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/8) — open and stacked on an earlier PR #7 commit. It must be reconciled/rebased after PR #7 is integrated.
-- Neither PR is represented as merged into `main` in this documentation snapshot.
+The current UI remains a prototype. Live capability discovery, authenticated multi-site registry, secure adapter pairing and production transport are not implemented.
 
 See `docs/PRODUCT_PLAN.md` for the reviewed baseline, how the pieces work, limitations and ordered roadmap.
 

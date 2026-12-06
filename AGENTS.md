@@ -27,10 +27,10 @@ Before changing this repository, read **[docs/PRODUCT_PLAN.md](docs/PRODUCT_PLAN
 
 ## Current handoff
 
-- `main` is the released source-of-truth branch; open PRs must be described as pending until merged.
-- PR #7 contains view-scoped resource loading and explicit recovery after API-token changes. It is not yet merged in the reviewed snapshot. The latest CodeRabbit review on its current head reports five findings involving reload state, stale-result feedback and preserving unsaved Settings edits; resolve these before merge.
-- PR #8 contains the next generic workspace overview slice but is stacked on an earlier PR #7 head; reconcile it after PR #7 is integrated.
-- The immediate UI sequence is: finish PR #7 review/browser validation, integrate PR #7, rebase/review PR #8, then implement verified capability-driven navigation and analytics.
+- `main` is the source-of-truth branch; always verify open PRs and their exact base/head SHAs before editing.
+- PR #7 (view-scoped resource loading) and PR #8 (generic workspace Overview) were merged into `main` on 2026-12-06. Their merged code is covered by the current 86-test suite and 17 syntax checks; browser/device validation remains outstanding.
+- PR #9 is the documentation refresh currently being integrated. Keep its docs aligned with the merged implementation and do not leave obsolete PR #7/#8 pending-status notes.
+- Next UI work: add real desktop/mobile browser interaction tests, then make navigation and Analytics capability/configuration-driven. Overview is now generic but still uses local preview configuration, not live adapter capability discovery.
 - The separate production-readiness sequence remains: persistent authenticated registry, per-site key provisioning and encrypted storage, independent installation identity, durable replay store, live signed transport, real provider integration and cross-tenant tests.
 
 ## Required handoff report

@@ -4,7 +4,7 @@
 
 **Repository:** `mmukeshbabu2010-dot/Admin-dashboard`
 **Reviewed snapshot:** 2026-12-06
-**Code baseline for this documentation branch:** PR #7 head `ab90d783200672d9e75c0cb2e0858c6435dcd24e` (based on `main` `bf144fae2d2e85112efb7f186c7ba9fbd4451a0b`)
+**Code baseline for this documentation branch:** merged `main` after PR #7 and PR #8, commit `a798d21a2bbacd18538f0e5f2b678890b41260f9`
 **Product status:** working prototype and server-side foundation; **not production-ready**.
 
 ## 1. Product vision
@@ -65,26 +65,28 @@ The dashboard browser should call only the dashboard's same-origin API. The dash
 - Website registration scratchpad in `js/site-registry.js`: HTTPS URL, display name, provider label and optional repository reference. Metadata is stored in browser `localStorage`, not in an authenticated multi-user registry.
 - Non-demo API path in `js/api.js` for a configured REST API. A user-entered bearer/API token is stored in tab-scoped `sessionStorage`; it remains accessible to page JavaScript and is not a secure server-side session. The API client does not implement the platform's production identity/control plane.
 - Modal focus handling, page scroll lock, keyboard focus trapping, responsive navigation and reduced-motion CSS.
-- Current `main` UI still has demo-shaped resources (`users`, `orders`, `posts`, `products`, `portfolio`, `tickets`) and e-commerce-oriented Overview/Analytics assumptions. It is not yet a capability-driven universal workspace.
+- The Overview is now a generic workspace summary driven by the local `viewResources.overview` configuration. Shipped sample resources remain demo-shaped (`users`, `orders`, `posts`, `products`, `portfolio`, `tickets`), and Analytics still has content/e-commerce assumptions. Navigation and Analytics are not yet capability-driven.
 
-### 3.2 View-scoped loading work in PR #7 (pending merge in this snapshot)
+### 3.2 View-scoped loading (merged in PR #7)
 
-PR #7 (`fix/view-scoped-resource-loading`) adds:
+PR #7 (`fix/view-scoped-resource-loading`) is merged into `main` and provides:
 
 - `js/view-load-plan.js`: chooses the configured resource set for the active view and filters it against available resource definitions.
 - `js/resource-state.js`: invalidates cached data and advances request IDs so late responses from an old credential cannot repopulate the cache.
+- `js/reload-state.js`: suppresses obsolete reload notifications and keeps resource-independent Settings views from being rebuilt after resource reads.
 - A view-to-resource map in `js/config.js` for the preview UI.
 - Routine navigation/refresh loads only the resources needed by the current view.
-- Settings has an explicit recovery action to reload all configured resources; changing/clearing the API token invalidates old cache and reloads with the new token.
-- Regression tests for view selection and cache invalidation.
+- Settings has an explicit recovery action to reload all configured resources; a pending flag is held in application state so rerendering cannot re-enable duplicate reloads.
+- Changing/clearing the API token invalidates old cache and reloads with the new token.
+- Regression tests cover view selection, cache invalidation, stale-result feedback and Settings rerender policy.
 
-This is **local preview configuration**, not live adapter capability discovery. PR #7 is open and must be merged before this work is considered part of `main`.
+This is **local preview configuration**, not live adapter capability discovery. The changes are merged, but they do not make the preview registry or adapter transport production-ready.
 
-### 3.3 Universal workspace overview work in PR #8 (pending and stacked)
+### 3.3 Universal workspace overview (merged in PR #8)
 
-PR #8 (`feature/universal-workspace-overview`) replaces the e-commerce-oriented Overview with a generic workspace summary and module cards driven by configuration, with tests for loading/ready/error/empty states and honest demo/API labels.
+PR #8 (`feature/universal-workspace-overview`) is merged into `main`. It replaces the e-commerce-oriented Overview with a generic workspace summary and module cards driven by `viewResources.overview`, with loading/ready/error/empty states, retry actions, responsive styling and honest demo/API labels.
 
-PR #8 is based on an earlier PR #7 head (`2bcc97e`), not the latest PR #7 head (`ab90d78`). It is open and must be reconciled/rebased after PR #7 is integrated. Its code is not part of the reviewed baseline for this documentation branch. Do not claim it is merged or deployed.
+The Overview is now generic at the UI-model level, but its resource list still comes from local configuration. This is not live adapter capability discovery, multi-site switching or a verified production connection.
 
 ### 3.4 Provider-neutral server connector foundation
 
@@ -131,7 +133,7 @@ These primitives are independently tested. The production key lifecycle, persist
 - Durable shared replay nonce storage deployed and tested.
 - Dashboard server-side signing/transport connected to the Node adapter and control plane.
 - Live adapter operation transport for generic read/write CRUD.
-- Live capability discovery and permission-aware navigation. Current PR #7 mapping is local configuration only.
+- Live capability discovery and permission-aware navigation. The merged view-to-resource mapping is local preview configuration only.
 - Production CMS, media, products/orders, enquiries, SEO, analytics, deployment or automation modules.
 - Real Supabase migration/Edge Function execution, provider integration tests, cross-tenant end-to-end tests, browser/device testing, penetration testing or production operations.
 
@@ -141,9 +143,9 @@ Do not enter real provider credentials into the static preview or describe a sit
 
 ### Milestone A — Stabilise the current dashboard UI
 
-- [ ] Resolve the five CodeRabbit findings on PR #7 (reload guard lifetime, stale-result feedback, and preserving unsaved Settings edits); then rerun tests and browser validation before merge.
-- [ ] Reconcile/rebase PR #8 onto the integrated PR #7/main; review and browser-test the generic overview.
-- [ ] Make navigation, Overview and Analytics capability/configuration-driven; remove assumptions that every site has orders, revenue or products.
+- [x] Resolve PR #7's reload-state, stale-result feedback and Settings-edit preservation findings; merge view-scoped loading and recovery behavior.
+- [x] Reconcile and merge PR #8's generic workspace Overview onto `main`.
+- [ ] Make navigation and Analytics capability/configuration-driven; remove remaining assumptions that every site has orders, revenue or products. Overview is generic but still uses local preview configuration.
 - [ ] Add real browser interaction checks for desktop and mobile navigation, refresh, token change, empty/error/loading states, modal keyboard behavior and responsive layouts.
 - [ ] Modularise the large `js/app.js` incrementally; do not rewrite it wholesale.
 
@@ -199,15 +201,13 @@ A production pilot is not acceptable until all of these are demonstrated:
 
 ## 7. Validation snapshot
 
-For the PR #7 head used as this documentation branch's base:
+For merged `main` after PR #7 and PR #8 (2026-12-06):
 
-- `node --test tests/*.mjs`: **76 passed, 0 failed**.
-- Direct `node --check` syntax checks: **15 passed** (13 package-check targets plus the two PR #7 helper files).
-- `git diff --check`: clean at the PR #7 change review.
+- `node --test tests/*.mjs`: **86 passed, 0 failed**.
+- Direct `node --check` syntax checks: **17 passed** (including the view-load, resource-state, reload-state and workspace-overview helpers).
+- `git diff --check`: clean for the reviewed merged feature changes.
 - `npm` was unavailable in the remote environment, so `npm test` and `npm run check` were not invoked as npm commands; the equivalent Node test and syntax commands were run directly.
-- No browser/device, live Supabase, live provider or deployment tests were performed as part of this review.
-
-The `main` baseline before PR #7 had 69 passing Node tests. Do not mix test counts from different branch heads.
+- No browser/device, Mobile Agent Testers, live Supabase, live provider or production deployment tests were performed. Mobile Agent Testers documentation was checked; its web workflow requires a configured compatible model credential, which was not available in this run.
 
 ## 8. Engineering and documentation workflow
 
@@ -220,10 +220,10 @@ The `main` baseline before PR #7 had 69 passing Node tests. Do not mix test coun
 7. Keep docs explicit about `implemented`, `pending PR`, `design only`, `not deployed` and `not tested`.
 8. Do not merge, deploy, connect real customer sites or perform destructive actions without explicit owner approval.
 
-## 9. Current PR handoff (review snapshot)
+## 9. Current PR handoff (2026-12-06)
 
-- PR #7: [Improve view-scoped dashboard data loading](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/7). Open at head `ab90d783`; base `main` at `bf144fa`. Includes explicit reload-all recovery and token-change cache invalidation. Tests on this head: 76 passed. CodeRabbit completed a review on this exact head and reported five outstanding findings: three inline findings (keep the reload-pending guard outside replaced DOM, do not report superseded reads as failures, and do not discard unsaved Settings edits during automatic reload) plus two related architecture findings (scope reload feedback to the active credential change and preserve in-progress token edits). These must be resolved and browser-tested before merge.
-- PR #8: [Build a universal workspace overview](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/8). Open at head `8797f3c`; based on the earlier PR #7 head `2bcc97e`. It needs reconciliation/rebase after PR #7 is integrated; do not merge it against an outdated base.
-- Documentation refresh branch: based on PR #7 head. Its docs PR should target PR #7 first; after PR #7 merges, retarget/rebase the docs PR onto `main` as appropriate.
+- PR #7: [Improve view-scoped dashboard data loading](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/7) — merged into `main` as `82bdf54`. The three inline findings and two related architecture concerns were addressed in the merged implementation. Automated browser/device validation remains outstanding.
+- PR #8: [Build a universal workspace overview](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/8) — merged into `main` as `a798d21` after reconciling its branch with the merged PR #7 history. The Overview is configuration-driven; live capability discovery remains future work.
+- PR #9: [Refresh architecture, implementation status and roadmap docs](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/9) — documentation-only PR being retargeted/reconciled onto current `main`. It must not contain stale pending-merge notes for PR #7 or #8.
 
 **Decision log:** standalone product; BYOB per website; no automatic universal compatibility; separate dashboard identity/control plane; capability-driven UI; server-only secrets; no live writes until security exit criteria pass; clean, accessible, responsive SaaS UI.
