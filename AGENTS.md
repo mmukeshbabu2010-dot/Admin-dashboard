@@ -28,7 +28,7 @@ Before changing this repository, read **[docs/PRODUCT_PLAN.md](docs/PRODUCT_PLAN
 ## Current handoff
 
 - `main` is the released source-of-truth branch; open PRs must be described as pending until merged.
-- PR #7 contains view-scoped resource loading and explicit recovery after API-token changes. It is not yet merged in the reviewed snapshot.
+- PR #7 contains view-scoped resource loading and explicit recovery after API-token changes. It is not yet merged in the reviewed snapshot. The latest CodeRabbit review on its current head reports five findings involving reload state, stale-result feedback and preserving unsaved Settings edits; resolve these before merge.
 - PR #8 contains the next generic workspace overview slice but is stacked on an earlier PR #7 head; reconcile it after PR #7 is integrated.
 - The immediate UI sequence is: finish PR #7 review/browser validation, integrate PR #7, rebase/review PR #8, then implement verified capability-driven navigation and analytics.
 - The separate production-readiness sequence remains: persistent authenticated registry, per-site key provisioning and encrypted storage, independent installation identity, durable replay store, live signed transport, real provider integration and cross-tenant tests.

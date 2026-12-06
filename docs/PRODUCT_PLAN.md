@@ -141,7 +141,7 @@ Do not enter real provider credentials into the static preview or describe a sit
 
 ### Milestone A — Stabilise the current dashboard UI
 
-- [ ] Complete review and browser validation for PR #7; merge only after checks and explicit approval.
+- [ ] Resolve the five CodeRabbit findings on PR #7 (reload guard lifetime, stale-result feedback, and preserving unsaved Settings edits); then rerun tests and browser validation before merge.
 - [ ] Reconcile/rebase PR #8 onto the integrated PR #7/main; review and browser-test the generic overview.
 - [ ] Make navigation, Overview and Analytics capability/configuration-driven; remove assumptions that every site has orders, revenue or products.
 - [ ] Add real browser interaction checks for desktop and mobile navigation, refresh, token change, empty/error/loading states, modal keyboard behavior and responsive layouts.
@@ -222,7 +222,7 @@ The `main` baseline before PR #7 had 69 passing Node tests. Do not mix test coun
 
 ## 9. Current PR handoff (review snapshot)
 
-- PR #7: [Improve view-scoped dashboard data loading](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/7). Open at head `ab90d783`; base `main` at `bf144fa`. Includes explicit reload-all recovery and token-change cache invalidation. Tests on this head: 76 passed. It must be reviewed and browser-tested before merge.
+- PR #7: [Improve view-scoped dashboard data loading](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/7). Open at head `ab90d783`; base `main` at `bf144fa`. Includes explicit reload-all recovery and token-change cache invalidation. Tests on this head: 76 passed. CodeRabbit completed a review on this exact head and reported five outstanding findings: three inline findings (keep the reload-pending guard outside replaced DOM, do not report superseded reads as failures, and do not discard unsaved Settings edits during automatic reload) plus two related architecture findings (scope reload feedback to the active credential change and preserve in-progress token edits). These must be resolved and browser-tested before merge.
 - PR #8: [Build a universal workspace overview](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/8). Open at head `8797f3c`; based on the earlier PR #7 head `2bcc97e`. It needs reconciliation/rebase after PR #7 is integrated; do not merge it against an outdated base.
 - Documentation refresh branch: based on PR #7 head. Its docs PR should target PR #7 first; after PR #7 merges, retarget/rebase the docs PR onto `main` as appropriate.
 
