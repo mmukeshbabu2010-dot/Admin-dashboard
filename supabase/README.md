@@ -1,53 +1,64 @@
-# Optional Supabase control-plane reference
+# Optional Supabase Control-Plane Reference
 
-This folder contains one optional implementation for dashboard identity and workspace/site metadata. **It is not a required backend for the Universal Admin Dashboard, and it is not the backend used by every customer website.** A website may use Supabase, Firebase, Cloudflare or any custom/self-hosted backend independently.
+This folder contains one optional implementation for **dashboard identity and workspace/site metadata**. It is not a mandatory backend for the Universal Admin Dashboard and is not the data backend for every customer website. A customer site may independently use Supabase, Firebase, Cloudflare or a custom/self-hosted backend.
 
-Use this reference only if you choose Supabase for the dashboard's own control plane. If your dashboard deployment uses another identity/database provider, implement the same workspace/site metadata and authorization contract with that provider instead.
+**Status:** reference migration and Edge Function code exist, but they have not been deployed/tested against a live Supabase project and are not connected to the static dashboard UI. The current API does not provision adapter keys or connect live site operations.
 
-## What this optional implementation provides
+## What the reference includes
 
-- Supabase Auth account-to-workspace bootstrap.
-- Tenant/site membership tables, row-level security and audit records.
-- Authenticated site listing and DNS TXT domain ownership verification.
-- A control API that does not proxy arbitrary website URLs or expose write-capable site modules.
+- Supabase Auth user identity and starter workspace bootstrap.
+- Organization/workspace and site membership records with RLS policies.
+- Authenticated organization/site listing.
+- DNS TXT domain-ownership challenge creation and verification.
+- Transactional pairing creation/verification, rate limiting and audit records.
+- Site-scoped audit access and privileged owner-transfer preparation before Auth-user offboarding.
+- Capability and health placeholder endpoints that explicitly report `connected: false`, empty capabilities or `not_connected` until an adapter is configured.
+
+DNS TXT verification proves control of a DNS zone. It does not prove that a server adapter is installed, that an adapter key is provisioned, or that the website can be edited.
 
 ## Prerequisites
 
-The migration backfills a starter workspace for existing Auth users who do not yet have one. Apply it to the intended project before enabling sign-ups. Supabase automatically provides `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` to Edge Functions; do not try to set these reserved names with `supabase secrets set`.
+- A Supabase project and Supabase CLI.
+- An HTTPS dashboard origin.
+- A disposable/test project for validating the migration and policies before production use.
 
-- A Supabase project (free-tier availability and limits may change).
-- Supabase CLI.
-- An HTTPS dashboard deployment.
+The migration backfills a starter workspace for existing Auth users without one. Apply it to the intended project before enabling sign-ups. Supabase Edge Functions provide `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`; do not attempt to set these reserved names with `supabase secrets set`.
 
 ## Configure and deploy (only if choosing Supabase)
 
-1. Link this repository: `supabase link --project-ref YOUR_PROJECT_REF`.
+1. Link the repository: `supabase link --project-ref YOUR_PROJECT_REF`.
 2. Apply the schema: `supabase db push`.
-3. Configure server-side secrets:
+3. Configure the exact allowed dashboard origin:
 
    ```sh
    supabase secrets set DASHBOARD_ALLOWED_ORIGINS="https://your-dashboard.example"
    ```
 
-4. Deploy: `supabase functions deploy dashboard-api`.
+4. Deploy the function: `supabase functions deploy dashboard-api`.
 5. Configure Auth confirmation and redirect URLs.
 6. Use the Supabase Auth access token for this optional control-plane API.
 
-Never commit the service-role key. It is not a site-provider key and must not be shared with customer websites.
+Never commit or expose the service-role key. It is not a customer-site provider key and must remain server-side.
 
-## Initial API
+## Current API surface
 
-- `GET /sites` — list sites the signed-in user has explicit membership for.
-- `GET /organizations` — list workspaces.
+- `GET /organizations` — list organizations/workspaces for the authenticated user.
+- `GET /sites` — list sites with explicit membership.
 - `POST /pairings` — create a pending site and DNS TXT challenge.
 - `POST /pairings/:pairingId/verify` — verify DNS ownership.
-- `GET /sites/:siteId/capabilities` — currently empty until a signed adapter handshake exists.
-- `GET /sites/:siteId/health` — reports registration/verification state only.
+- `GET /sites/:siteId/capabilities` — currently reports no configured adapter and no capabilities.
+- `GET /sites/:siteId/health` — currently reports registration/verification state, not live adapter health.
 
-DNS verification proves control of a DNS zone; it does not prove an adapter is installed or enable website editing. The optional control-plane API is not connected to the static dashboard UI yet.
+The API does not currently expose production adapter bootstrap, key activation, proof-of-possession, outbound signing or generic CRUD operations.
 
-The current browser registry is a local demo scratchpad stored in the browser profile. It is not authenticated, private per user, synchronized, or a verified ownership record. Do not use it for real customer data or shared-browser environments. The Supabase API is the intended authenticated registry when deployed.
+## Registry boundary
+
+The browser registry in `js/site-registry.js` is a local scratchpad stored in the browser profile. It is not authenticated, private per user, synchronized or a verified ownership record. The Supabase API is a reference for the future authenticated registry, but the static dashboard does not call it yet.
 
 ## Account offboarding
 
-Before deleting an Auth user through the Supabase Admin API, call the `prepare_user_offboarding` RPC with that user ID and a replacement user ID. The function is restricted to `service_role`, verifies the replacement has the required workspace/site administration membership, transfers creator references and owner roles transactionally, and records the transfer. Only after it succeeds should an operator delete the Auth user. Never delete the last workspace/site owner without a verified replacement.
+Before deleting an Auth user through the Supabase Admin API, call `prepare_user_offboarding` with the user ID and an already-authorized replacement user ID. The function is restricted to `service_role`, verifies the replacement's required workspace/site administration membership, transfers creator references and owner roles transactionally, and records the transfer. Only after success should an operator delete the Auth user. Never remove the last workspace/site owner without a verified replacement.
+
+## Validation warning
+
+The repository includes static contract tests for migration expectations, but these do not execute PostgreSQL or validate RLS against a live Supabase project. Deploy first to a disposable project and test Auth, RLS, pairing concurrency, audit visibility and offboarding before considering production use.

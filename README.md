@@ -1,55 +1,64 @@
 # Universal Admin Dashboard
 
-A standalone, reusable website administration platform. Website owners independently connect their own website backends. The dashboard is not injected automatically into customer websites.
+A standalone, reusable control centre for managing independently owned websites and apps through server-side adapters. The dashboard is a separate product: it is **not injected into customer websites**. Each site owner integrates an adapter in their own trusted server code and keeps control of their existing backend.
 
-## Core principle: Bring Your Own Backend (BYOB)
+**Core principle: Integrate once, manage independently.**
 
-**There is no mandatory database or backend provider.** Each website connection can use its own backend and connector. One owner may manage a Supabase-backed store, a Firebase-backed app and a Cloudflare Workers site from the same dashboard, provided each site has a compatible server-side adapter.
+## Product architecture
 
 ```text
-Standalone Dashboard
-  | provider-neutral dashboard API / capability contract
-  +---- Site A adapter -> owner's Supabase project
-  +---- Site B adapter -> owner's Firebase project
-  +---- Site C adapter -> owner's Cloudflare Worker (D1 / KV / R2 bindings)
-  +---- Site D adapter -> owner's custom or self-hosted API
-
-Each adapter authenticates the actor, checks site permissions and exposes only configured operations.
+Owner / team
+    |
+    v
+Standalone dashboard (web UI / future mobile client)
+    |
+    v
+Dashboard control plane (identity, workspaces, site registry, permissions)
+    |
+    | authenticated, site-scoped server-to-server requests
+    +---- Site A adapter -> owner's Supabase backend
+    +---- Site B adapter -> owner's Firebase / Firestore backend
+    +---- Site C adapter -> owner's Cloudflare D1 backend
+    +---- Site D adapter -> owner's custom or self-hosted API
 ```
 
-The dashboard does not need to own or migrate the customer's database. Provider SDKs, service credentials and privileged keys stay on the website owner's server. The browser never receives a service-role key, Firebase Admin credential, Cloudflare API token or generic upstream URL.
+- Backend choice is **per site**, not global. The dashboard does not require customers to migrate databases.
+- Website adapters run in the website owner's server environment and map provider-specific data to a provider-neutral operation contract.
+- The browser must never receive provider-admin credentials, adapter signing secrets, service-role keys or Firebase Admin credentials.
+- A capability is a description of supported functionality, not an authorization grant. Every request must still be authorized server-side for its actor, workspace, site and exact operation.
+- Compatibility is adapter-based, not automatic: each target site needs a supported integration method and appropriate server/runtime permissions.
 
-## Provider connector foundation in this branch
+## What exists today
 
-- `connectors/core.mjs` — provider-neutral operation/capability contract, actor/site scope, authorization hook, input limits and audit hook.
-- `connectors/providers/supabase.mjs` — server-side Supabase JS driver with explicit table, field and writable-field maps.
-- `connectors/providers/firebase-admin.mjs` — server-side Firestore Admin driver with explicit collection and field maps.
-- `connectors/providers/cloudflare-d1.mjs` — Cloudflare Workers D1 driver using prepared statements and configured SQL identifiers.
-- `connectors/providers/custom-rest.mjs` — fixed-origin HTTPS REST driver with server-configured routes; it is not an arbitrary URL proxy.
-- `examples/node-adapter/handler.mjs` — existing read-only HTTP adapter example for health and capabilities.
+### Dashboard UI (prototype)
+- Static HTML/CSS/JavaScript application with configuration-driven branding, resource fields and REST endpoint templates.
+- Demo mode with sample records stored in the current browser profile.
+- Generic configuration-driven workspace Overview with module cards, loading/ready/error/empty states and honest Demo/API connection labels. The Analytics view and shipped sample resources still contain e-commerce/content-specific assumptions.
+- Website registry stores display metadata (name, HTTPS URL, provider choice and optional repository reference) in browser `localStorage`. It is a local scratchpad, not an authenticated or synchronized registry and does not connect a site.
+- In non-demo API mode, the legacy API client sends requests to the configured REST API. A user-supplied API token is tab-scoped in `sessionStorage`; it is JavaScript-accessible and is **not** a production server-side session.
+- Shared modal accessibility helper, keyboard focus handling, responsive navigation and reduced-motion styling.
 
-These are **server-side integration building blocks**, not one-click provider integrations. A website owner/developer must configure the provider's server SDK/binding, resource mapping, authentication and authorization in their own backend. The dashboard UI's provider-connection wizard and full operation transport are not yet wired.
+### Server-side integration foundation
+- `connectors/core.mjs`: provider-neutral operation registry, actor/site context, authorization hook, bounded input validation and audit callback.
+- `connectors/providers/`: reference drivers for Supabase Postgres, Firebase Admin/Firestore, Cloudflare D1 and fixed-origin custom REST.
+- `examples/node-adapter/handler.mjs`: framework-neutral **read-only** health/capability HTTP example. It requires injected signature verification, site resolution and operation authorization.
+- `sdk/client.js`: same-origin dashboard API client with path/origin protections. It is loaded by the page but is not yet the active data path used by `js/app.js`.
+- `supabase/`: optional reference identity/control-plane migration and Edge Function. It is not deployed or wired to the static UI; capability/health routes explicitly report that an adapter is not configured.
+- `security/signed-requests.mjs` and `security/credential-encryption.mjs`: tested HMAC-SHA-256 request-signing/verification and AES-256-GCM encryption primitives. They are not yet connected to production key provisioning or live adapter transport.
 
-## Provider choice is per website
+## Recent merged work and current PR
 
-The provider is selected for each website connection, not once for the entire dashboard. Supported reference drivers currently included: Supabase, Firebase Admin/Firestore, Cloudflare D1 and custom REST. Cloudflare KV/R2, other databases, CMSs, serverless platforms and self-hosted APIs can be added behind the same connector contract; they are not falsely advertised as finished drivers here.
+- PR #7 — [view-scoped resource loading](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/7) — merged into `main` on 2026-12-06. It includes view-specific loading, explicit reload-all recovery, cache/request invalidation on token changes, persistent reload-pending state, stale-result notification suppression and protection for Settings edits.
+- PR #8 — [universal workspace overview](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/8) — merged into `main` on 2026-12-06. The Overview now renders configured workspace modules rather than assuming every site has orders/revenue.
+- PR #9 — [architecture and roadmap documentation refresh](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/9) — documentation-only PR; pending review/merge in this snapshot.
 
-## Authentication and control plane
+The current UI remains a prototype. Live capability discovery, authenticated multi-site registry, secure adapter pairing and production transport are not implemented.
 
-The identity system is a separate concern from a website's data backend. A production deployment may use an identity provider chosen by the dashboard operator, delegate authentication to each site's existing backend, or use a self-hosted identity service. The included `supabase/` schema and Edge Function are an **optional Supabase reference control-plane implementation**, not a dependency of the provider connector layer and not a requirement for customer websites.
+See `docs/PRODUCT_PLAN.md` for the reviewed baseline, how the pieces work, limitations and ordered roadmap.
 
-## Current state and limitations
+## Run locally
 
-- The dashboard remains a static preview with a browser-local website registry.
-- Provider connector modules and tests exist, but the static UI does not yet let users configure or save provider connections.
-- The connector modules must be mounted behind the website owner's authenticated server adapter; they must not be imported into browser code.
-- The Node HTTP adapter example currently exposes read-only health/capabilities only. A signed pairing/transport protocol is still required before remote writes are enabled.
-- No production provider credentials are stored by this repository. No real customer backend has been connected or tested.
-- The optional Supabase control plane is not deployed or connected to the static UI.
-
-## Run locally and test
-
-Serve `index.html` using a local static server. Demo mode is for interface exploration only.
+Serve `index.html` through a local HTTP server. The default configuration is demo mode; demo mode is for UI exploration only and is not real authentication or a live site connection.
 
 With Node.js 18 or newer:
 
@@ -58,12 +67,18 @@ npm test
 npm run check
 ```
 
-## Documentation
+If npm is unavailable, the equivalent test command is `node --test tests/*.mjs`; run `node --check` on the files listed in `package.json`'s `check` script.
 
-- [`docs/website-integration.md`](docs/website-integration.md) — BYOB architecture and per-site setup.
-- [`docs/security-model.md`](docs/security-model.md) — trust boundaries and required controls.
-- [`connectors/providers/README.md`](connectors/providers/README.md) — provider drivers and examples.
+## Documentation map
+
+- [`AGENTS.md`](AGENTS.md) — contributor and coding-agent rules.
+- [`docs/PRODUCT_PLAN.md`](docs/PRODUCT_PLAN.md) — canonical status, architecture, workflow and roadmap.
+- [`docs/website-integration.md`](docs/website-integration.md) — how a site adapter is intended to be integrated.
+- [`docs/security-model.md`](docs/security-model.md) — trust boundaries and production security requirements.
+- [`docs/signed-request-protocol.md`](docs/signed-request-protocol.md) — implemented v1 request-signing format and verification rules.
+- [`docs/signed-adapter-protocol.md`](docs/signed-adapter-protocol.md) and [`docs/key-provisioning-design.md`](docs/key-provisioning-design.md) — pairing/key lifecycle designs that are not implemented end-to-end.
+- [`connectors/providers/README.md`](connectors/providers/README.md) — reference provider drivers.
+- [`examples/node-adapter/README.md`](examples/node-adapter/README.md) — read-only Node adapter example.
 - [`supabase/README.md`](supabase/README.md) — optional Supabase control-plane reference.
 
-Never commit service keys or provider credentials. Do not expose write-capable operations until authentication, site authorization, signed adapter transport, audit logging and integration tests are in place.
-**Project handoff:** Read [`AGENTS.md`](AGENTS.md) before contributing and [`docs/PRODUCT_PLAN.md`](docs/PRODUCT_PLAN.md) for the canonical vision, roadmap and implementation status.
+Never commit credentials or secrets. Do not enable live writes or connect real customer sites until production identity, pairing/key lifecycle, durable replay protection, server-side authorization, audit, recovery and end-to-end tests are implemented.

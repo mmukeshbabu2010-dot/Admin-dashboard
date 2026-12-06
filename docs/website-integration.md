@@ -1,49 +1,68 @@
 # Website Integration Guide — Bring Your Own Backend
 
-The dashboard is a separate application. Each website owner independently connects the backend already used by that website. A single dashboard account may connect multiple websites that use different providers. No website is forced to migrate to Supabase or any other provider.
+The dashboard is a separate application. A website owner independently installs an adapter in that website's trusted server code. The adapter connects to the backend the site already uses. One dashboard account may eventually manage multiple sites using different providers; no site is forced to migrate databases.
 
-## Architecture
+**Important:** the dashboard's connection wizard and live pairing/operation transport are not implemented yet. This is an integration architecture and developer guide, not a one-click setup procedure.
+
+## 1. Architecture
 
 ```text
-Dashboard (standalone)
-  | provider-neutral capabilities and operation contract
-  +--> Site A adapter --> Site A's Supabase project
-  +--> Site B adapter --> Site B's Firebase / Firestore
-  +--> Site C adapter --> Site C's Cloudflare Worker bindings
-  +--> Site D adapter --> Custom REST / self-hosted backend
+Standalone dashboard
+  |
+  | authenticated, site-scoped control API
+  v
+Dashboard control plane (server)
+  |
+  | signed server-to-server request
+  v
+Website owner's adapter (server)
+  | verify signature, nonce, site and actor
+  | authorize exact operation
+  v
+Website owner's existing backend
 ```
 
-The backend is selected **per website**, not globally. The dashboard does not directly connect to a database from browser JavaScript. Each website's own server-side adapter owns the provider SDK client and credentials, checks the actor's access to that site, and exposes only explicitly configured operations.
+The dashboard browser should call only the dashboard's same-origin API. The website adapter owns provider SDK clients and credentials, resolves the actor/site, authorizes every operation and exposes only configured capabilities. Do not make the browser call customer databases directly.
 
-## Supported reference connector drivers
+## 2. Reference provider drivers
 
-| Backend | Included driver | What it currently maps |
+| Provider | Code | Current scope |
 |---|---|---|
-| Supabase | `connectors/providers/supabase.mjs` | Configured Postgres tables and selected fields through a server-created Supabase JS client |
-| Firebase | `connectors/providers/firebase-admin.mjs` | Configured Firestore collections and selected fields through Firebase Admin |
-| Cloudflare | `connectors/providers/cloudflare-d1.mjs` | Configured D1 tables using prepared statements |
-| Any custom backend | `connectors/providers/custom-rest.mjs` | Fixed-origin HTTPS routes configured on the server |
-| Other/self-hosted | `connectors/core.mjs` contract | Implement a provider driver and expose the same capability/operation contract |
+| Supabase | `connectors/providers/supabase.mjs` | Configured Postgres tables and fields through a server-created Supabase JS client |
+| Firebase | `connectors/providers/firebase-admin.mjs` | Configured Firestore collections/fields through Firebase Admin |
+| Cloudflare | `connectors/providers/cloudflare-d1.mjs` | Configured D1 tables, validated identifiers and prepared statements |
+| Custom REST | `connectors/providers/custom-rest.mjs` | Fixed HTTPS origin, allowlisted host/routes and server-held token |
+| Other/self-hosted | `connectors/core.mjs` | Implement a driver using the provider-neutral operation contract |
 
-Cloudflare Workers can also expose KV and R2 bindings; dedicated KV/R2 drivers are future additions. The included Cloudflare driver is specifically for D1. Do not assume every provider service is already implemented.
+These are server-side reference drivers, not hosted integrations or OAuth onboarding. They do not implement every service from each provider: Cloudflare KV/R2, Firebase Storage/Auth or Supabase Storage/Auth are not automatically included by these database drivers.
 
-## How a site owner connects a backend
+## 3. Integration responsibilities
 
-1. Register the website and select its backend provider in the future dashboard connection flow. This UI flow is not implemented yet.
-2. In that website's server-side codebase, create the provider SDK client/bindings using the owner's own credentials.
-3. Add a server-side connector using the relevant driver and explicit resource mappings (table/collection names, readable fields, writable fields and allowed operations).
-4. Implement `authorize(actor, site, operation)` using the website's real identity and role model. Never trust an actor ID, tenant ID or role supplied only in the request body.
-5. Mount the adapter behind HTTPS and authenticate dashboard-to-adapter requests. Use signed, short-lived requests with replay protection when the production transport is implemented.
-6. Report only the capabilities actually supported by the configured backend and adapter.
+For a future supported integration, the site owner/developer must:
 
-## Minimal connector example
+1. Choose a supported backend driver or implement a driver behind `connectors/core.mjs`.
+2. Create the provider SDK client/binding in the site's server runtime using secrets from that server's secret manager.
+3. Define explicit resource maps, readable fields, writable fields and operation allowlists.
+4. Implement `authorize(actor, site, operation)` using the site's real identity, membership and role model. Never trust an actor ID, tenant ID or role supplied only by the request body.
+5. Mount the adapter behind HTTPS with rate limits and safe request-size limits.
+6. Integrate the signed-request verifier, per-site key lookup and a durable atomic replay store. The production pairing/key provisioning workflow is not yet implemented by this repository.
+7. Return only capabilities that are actually implemented by the adapter. UI visibility must not replace server authorization.
+8. Add provider-specific tests for permissions, tenant isolation, validation, pagination and error behavior.
+
+## 4. Example provider connector
+
+The following is a server-side pattern. The authorization callback is intentionally illustrative; production code must check the actor's actual site membership and exact operation permission.
 
 ```js
 import { createSupabaseConnector } from "./connectors/providers/supabase.mjs";
 import { createClient } from "@supabase/supabase-js";
 
-// Run only in the website owner's server runtime.
-const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
+// Server runtime only. Keep the service key in the site's secret manager.
+const supabase = createClient(
+  process.env.SUPABASE_URL,
+  process.env.SUPABASE_SERVICE_ROLE_KEY
+);
+
 const connector = createSupabaseConnector({
   client: supabase,
   resources: {
@@ -56,74 +75,46 @@ const connector = createSupabaseConnector({
     }
   },
   authorize: async (actor, site, operation) => {
-    // Replace with checks against your actual user/site membership system.
-    return Boolean(actor.id && site.id && operation.startsWith("pages."));
+    // Replace with real membership and exact operation checks.
+    return await userCan(actor.id, site.id, operation);
   },
   audit: async (event) => {
-    // Send metadata to your server-side audit logger; never log credentials.
-    console.info("dashboard operation", event);
+    await writeAuditMetadata(event); // Never log credentials or full payloads.
   }
 });
 ```
 
-The example authorization callback above is illustrative only; production code must verify the actor's actual membership and permission for the specific site and operation. Never use a broad `startsWith` check as the only production authorization rule.
+## 5. Signed adapter requests
 
-## Signed adapter requests
+`security/signed-requests.mjs` implements the v1 HMAC-SHA-256 signer/verifier primitive. `examples/node-adapter/handler.mjs` requires an injected `verifyRequest` callback and currently exposes only read-only GET health/capabilities endpoints.
 
-The Node adapter example now requires a `verifyRequest` callback. Use `verifyDashboardRequest` from `security/signed-requests.mjs` inside that server-only callback; see the [protocol specification](signed-request-protocol.md). Do not verify signatures in browser JavaScript. The callback must load a per-site key ring from server-side secret storage and provide a durable atomic nonce store. Never replace the nonce store with an in-memory `Set` in production.
+A hosting application must supply the trusted per-site key lookup, durable nonce store, site resolution, authorization, capability provider and health dispatcher. The example does not create those services. See [`signed-request-protocol.md`](signed-request-protocol.md).
 
-```js
-import { verifyDashboardRequest } from "../../security/signed-requests.mjs";
-import { createDashboardAdapter } from "./handler.mjs";
+Never verify a production signature in browser JavaScript. Never use an in-memory `Set` as a production replay store. Do not enable write routes until a versioned idempotency contract and the production key lifecycle are implemented.
 
-// This lookup uses a trusted server-side registry, never request-supplied key data.
-const adapter = createDashboardAdapter({
-  verifyRequest: async (request, context) => {
-    let siteConfig;
-    try { siteConfig = await loadSiteAdapterConfig(context.siteId); }
-    catch { const error = new Error("site_config_unavailable"); error.status = 503; throw error; }
-    if (!siteConfig || siteConfig.siteId !== context.siteId) return null;
-    return verifyDashboardRequest({
-      headers: request.headers,
-      ...context,
-      expectedSiteId: siteConfig.siteId,
-      keys: siteConfig.keyRing,
-      consumeNonce: (entry) => siteConfig.replayStore.consumeOnce(entry),
-    });
-  },
-  resolveSite,
-  authorize,
-  getCapabilities,
-  dispatch,
-});
-```
+## 6. Connector contract
 
-`loadSiteAdapterConfig`, `siteConfig.keyRing`, `siteConfig.replayStore`, `resolveSite`, `authorize`, `getCapabilities` and `dispatch` are application-owned server functions; they are not provided by this repository. The trusted lookup must return a configuration pinned to the requested site. A missing or mismatched site configuration returns `null`, so the adapter emits the same public `401 unauthenticated` response as an invalid signature; do not throw a distinguishable 500 for an unknown site. Every key-ring record must include the matching `siteId` as well as its secret and optional validity window; the verifier rejects a key record bound to another site. Never pass one unscoped global key ring to a multi-site adapter. The replay store must be shared, durable and atomic. Its `consumeOnce` operation must use the store's own clock and atomically require both a unique `(siteId, keyId, nonce)` insert and `expiresAt > storeNow`; it must return `{ accepted: true, consumedAt: storeNowUnixSeconds }` only when both checks pass, or `{ accepted: false }` otherwise. `expiresAt` is exclusive, and the store clock must remain within the verifier-provided `storeClockToleranceSeconds` of `verifiedAt`. The verifier rejects late or clock-skewed store acknowledgements. The current example exposes only GET health/capabilities routes and signs an empty body. Future write routes must read bounded raw request bytes and pass those exact bytes to the verifier before parsing or dispatching them. The actor ID returned by signature verification is trusted only as a dashboard assertion; the site's `authorize` callback must still enforce its own user/site/operation rules.
+`createBackendConnector` exposes provider/version metadata, a finite `capabilities` list, `supports(operation)` and `execute({ actor, site, operation, input })`. Execution requires an authenticated actor and resolved site, rejects unregistered operations, checks the authorization hook, validates bounded input and emits audit metadata.
 
-The protocol module supports key IDs and validity windows for rotation. The control-plane key provisioning, encrypted key storage and outbound signer integration are not yet implemented, so this example is a verifier integration pattern, not a live one-click connection.
+Operation names are namespaced, such as `pages.list`, `pages.update` or `media.upload`. Every write must have an explicit field/operation allowlist and server-side permission check. A capability is not a permission.
 
-## Connector contract
+## 7. Custom REST safety
 
-`createBackendConnector` exposes:
+The custom REST driver is configured on the server with a fixed HTTPS `baseUrl`, hostname allowlist, server-held token and static operation-to-method/path map. Request data cannot choose the upstream host or arbitrary path. Redirects are rejected. If the target API needs a different auth or request model, implement a dedicated driver instead of turning this connector into a generic proxy.
 
-- `provider` and `version` metadata.
-- `capabilities`, the exact operation names registered by the adapter.
-- `supports(operation)` for capability discovery.
-- `execute({ actor, site, operation, input })`, which requires an authenticated actor and resolved site, rejects unregistered operations, invokes the authorization hook, validates bounded JSON input and emits an audit metadata event.
+## 8. Optional Supabase control plane
 
-Operations use namespaced identifiers such as `pages.list`, `pages.update`, `media.upload`, `orders.read` or `deployments.publish`. Every write operation must have an explicit allowlist and server-side authorization. A capability shown in the UI is never a permission grant by itself.
+The `supabase/` directory is one optional implementation for dashboard identity and workspace/site metadata. It is not mandatory for customer sites; their own backends remain independent. The current Edge Function can list registered sites and perform DNS ownership verification, but capability/health responses explicitly report that no adapter is configured. The control plane is not connected to the static dashboard UI and has not been validated against a live Supabase project.
 
-## Custom REST backend
+See [`../supabase/README.md`](../supabase/README.md).
 
-The custom REST driver is configured with a fixed HTTPS `baseUrl`, an explicit hostname `allowedHosts` list, a server-held token and a static map of operation-to-method/path. It rejects unapproved hosts, unsafe paths and redirects. Request input cannot select an upstream host or arbitrary route. If your API has a different auth mechanism, implement a custom driver using `connectors/core.mjs` instead.
+## 9. Current limitations
 
-## Optional Supabase control plane
+- No live dashboard provider-connection wizard or persistent authenticated registry in the static UI.
+- No production bootstrap pairing, per-site key provisioning, encrypted key storage or independent installation identity channel.
+- No deployed durable replay store or control-plane outbound signer.
+- No live adapter CRUD transport; the Node example is read-only.
+- No live provider credentials, customer site connections or real provider integration tests.
+- The local browser registry is metadata only; adding a website does not install an adapter or connect a backend.
 
-The `supabase/` directory contains one optional way to host dashboard workspace/site metadata and identity. It is not required for a site whose own backend is Firebase, Cloudflare or custom REST. See [`../supabase/README.md`](../supabase/README.md).
-
-## Current limitations
-
-- The static dashboard UI is not yet connected to the connector registry or a provider setup wizard.
-- Provider drivers are server-side libraries; they are not one-click cloud integrations and do not create provider credentials.
-- The current Node HTTP example remains read-only for health/capabilities; a production signed handshake and operation transport still need implementation.
-- No provider credential should be entered into the static browser preview.
+Do not place real provider credentials in the static preview. The product is not production-ready.

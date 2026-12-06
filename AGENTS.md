@@ -1,27 +1,38 @@
 # Agent Instructions
 
-Before changing this repository, read **[docs/PRODUCT_PLAN.md](docs/PRODUCT_PLAN.md)**. It is the canonical product vision, architecture, roadmap, implementation status and cross-agent handoff guide.
+Before changing this repository, read **[docs/PRODUCT_PLAN.md](docs/PRODUCT_PLAN.md)**. It is the canonical product vision, reviewed implementation status, architecture, limitations and roadmap.
 
 ## Non-negotiable architecture
-- This is a standalone, reusable Universal Admin Dashboard; it is not injected into customer websites.
-- Each website owner independently installs a server-side adapter in their own website codebase.
-- Bring Your Own Backend: each connected site may use a different provider. No provider is mandatory.
-- Provider credentials and privileged keys stay server-side; never expose them to browser code or localStorage.
-- Capabilities are not authorization grants. Enforce actor, workspace, site, role and operation permissions server-side on every request.
-- Reference connector drivers and the optional Supabase control plane do not mean a website is live-connected. Do not claim production readiness.
-- The browser website list is a local demo scratchpad, not an authenticated/private registry.
-- Never merge, deploy production, connect real customer websites or perform destructive actions without explicit owner approval.
+
+- This is a standalone, reusable Universal Admin Dashboard. It is not embedded in or injected into customer websites.
+- Each website owner independently installs/configures a server-side adapter in that website's trusted codebase.
+- Bring Your Own Backend: provider selection is per site; no provider is mandatory.
+- Do not promise automatic compatibility with every website. Each site needs a supported adapter/integration method, permissions and a suitable server/runtime.
+- Provider credentials and privileged keys stay server-side. Never expose them to browser JavaScript, `localStorage`, URLs or logs.
+- Capabilities describe support; they do not grant permission. Enforce actor, workspace, site, role and operation authorization server-side on every request.
+- Reference drivers, a DNS ownership check, a signing primitive or an optional Supabase control plane do not mean a site is connected or production-ready.
+- The browser website list is a local demo scratchpad, not a private authenticated registry.
+- Do not enable production writes before authentication, signed transport, durable replay protection, authorization, audit and recovery controls are integrated and tested.
 
 ## Workflow
-1. Inspect current branch, status, recent commits, PR and relevant files before editing.
-2. Work incrementally; preserve the standalone and BYOB architecture.
-3. Add regression tests for behaviour changes, especially auth, tenant isolation, input validation, provider boundaries and pairing.
-4. Run the actual test/check commands and report exact results. Never invent test outcomes.
-5. Update `docs/PRODUCT_PLAN.md` when architecture, implementation status or roadmap changes. Only mark work complete when code, tests and docs support it.
-6. Keep secrets out of commits, logs and browser storage.
 
-## Required handoff
-Report changed files, roadmap item, checks actually run, limitations/unverified assumptions, branch/commit/PR status and roadmap checkboxes that should change.
+1. Inspect the current branch, working tree, recent commits, open PRs and their base/head relationships before editing. Do not assume an earlier conversation's branch or PR state is still current.
+2. Read the relevant source and tests; verify documentation claims against code.
+3. Work incrementally. Preserve the standalone/BYOB architecture and avoid broad rewrites without evidence.
+4. Add regression tests for behavior changes, especially authentication, tenant isolation, input validation, provider boundaries, cache invalidation and pairing.
+5. Run the actual test/check commands. If npm is unavailable, run the equivalent Node commands and say so. Never invent test outcomes.
+6. Update the relevant Markdown documentation and `docs/PRODUCT_PLAN.md` when implementation status or architecture changes. Mark a feature complete only when the code, tests and deployment evidence support it.
+7. Keep secrets out of commits, logs, screenshots and browser storage.
+8. Do not merge PRs, deploy production, connect real customer websites or perform destructive actions without explicit owner approval.
 
-## First task when resuming
-Continue Phase 1 in `docs/PRODUCT_PLAN.md`: signed adapter pairing/request authentication, short-lived site-scoped credentials, replay protection, rotation/revocation and end-to-end tenant-isolation tests. Do not start CMS write operations before that boundary exists.
+## Current handoff
+
+- `main` is the source-of-truth branch; always verify open PRs and their exact base/head SHAs before editing.
+- PR #7 (view-scoped resource loading) and PR #8 (generic workspace Overview) were merged into `main` on 2026-12-06. Their merged code is covered by the current 86-test suite and 17 syntax checks; browser/device validation remains outstanding.
+- PR #9 is the documentation refresh currently being integrated. Keep its docs aligned with the merged implementation and do not leave obsolete PR #7/#8 pending-status notes.
+- Next UI work: add real desktop/mobile browser interaction tests, then make navigation and Analytics capability/configuration-driven. Overview is now generic but still uses local preview configuration, not live adapter capability discovery.
+- The separate production-readiness sequence remains: persistent authenticated registry, per-site key provisioning and encrypted storage, independent installation identity, durable replay store, live signed transport, real provider integration and cross-tenant tests.
+
+## Required handoff report
+
+Report changed files, purpose, roadmap item, exact checks run/results, limitations/unverified assumptions, branch/commit/PR status and any roadmap status changes. Never claim browser/device or live-backend testing unless it actually happened.

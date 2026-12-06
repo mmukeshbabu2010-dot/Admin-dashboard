@@ -1,6 +1,9 @@
-# Site adapter key provisioning design
+# Site Adapter Key Provisioning Design
 
-**Status:** Design decision and encryption primitive only. The Supabase Edge Function routes, database migration and bootstrap client are not implemented yet.
+**Reviewed:** 2026-12-06
+**Status:** Selected design plus an independently tested AES-256-GCM encryption primitive. Pairing endpoints, installation identity/proof-of-possession, key tables, bootstrap client, control-plane signing and live Supabase tests are not implemented.
+
+This is the canonical key-lifecycle design. [`signed-adapter-protocol.md`](signed-adapter-protocol.md) is aligned to this document; older pairing-code/confirmation-token sketches are superseded.
 
 ## Goal
 
@@ -46,7 +49,7 @@ RLS must deny `anon` and `authenticated` clients all access to pairing tokens, e
 
 Prefer adapter-initiated HTTPS communication to the fixed control-plane origin (bootstrap, proof-of-possession, then polling/long-poll for commands). Polling authenticates with the separately registered installation identity key, not the adapter HMAC key being rotated or revoked. This allows an adapter to receive revocation and rotation instructions even after its HMAC key is no longer accepted by the control plane. Do not turn a user-supplied site URL into an arbitrary dashboard-side fetch target. This avoids making the control plane an SSRF-capable proxy to customer domains or internal addresses.
 
-The current Node adapter example still needs a bootstrap client and durable replay-store implementation. The signed-request verifier requires an atomic nonce callback that returns its commit timestamp and checks its own store clock against the supplied tolerance.
+The current Node adapter example still needs a bootstrap client, installation identity integration and durable replay-store implementation. The signed-request verifier requires an atomic nonce callback that returns its commit timestamp and checks its own store clock against the supplied tolerance.
 
 ## Rotation and revocation
 
@@ -57,5 +60,7 @@ The current Node adapter example still needs a bootstrap client and durable repl
 - The adapter acknowledges removal over the installation channel. Control-plane revocation is not evidence of local removal until that acknowledgement is received. Keep the installation identity credential separately revocable and rotate it through its own owner-confirmed process.
 
 ## Current scope boundary
+
+The DNS TXT challenge in the existing Supabase control plane proves domain ownership only. It is not the adapter bootstrap token, installation identity or HMAC credential. Keep these separate.
 
 This repository currently contains the tested AES-256-GCM encryption/decryption primitive and the signed-request primitive. It does not yet contain the pairing endpoints, key tables/RPCs, production KEK secret, bootstrap client, control-plane signing integration or live Supabase tests. Do not deploy this design as a live connection until those parts are implemented and verified together.
