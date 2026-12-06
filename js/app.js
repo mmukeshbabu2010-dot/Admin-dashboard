@@ -142,6 +142,7 @@
     serverPaged: {},
     requestIds: {},
     requestSequence: 0,
+    reloadPending: false,
     authed: !Api.authRequired() || !!Api.token()
   };
 
@@ -698,7 +699,7 @@
       + '<section class="panel"><div class="panel-head"><h2>Connection</h2></div><div class="panel-body">'
       + '<dl class="defs">' + rows + "</dl>"
       + '<div class="panel-actions"><button class="btn" data-act="test">Test connection</button>'
-      + '<button class="btn" data-act="refresh">Reload data</button></div>'
+      + '<button class="btn" data-act="reload-data"' + (state.reloadPending ? ' disabled' : '') + '>Reload all configured data</button></div>'
       + '<p class="hint">To point this dashboard at your platform, edit <code>js/config.js</code> and set <code>settings.demoMode</code> to <code>false</code>.</p>'
       + "</div></section>"
       + '<section class="panel"><div class="panel-head"><h2>API token</h2></div><div class="panel-body">'
@@ -837,7 +838,7 @@
       refreshTable();
       updateSub();
     }
-    if (state.view === "overview" || state.view === "analytics" || state.view === "settings") {
+    if (window.AdminReloadState.shouldRerenderView(state.view)) {
       const view = $("#view");
       if (view) view.innerHTML = viewBody();
     }
@@ -873,16 +874,32 @@
     });
   }
 
-  function loadAll() {
-    const names = CONFIG.resources.map((resource) => resource.name);
-    return Promise.all(names.map((name) => loadResource(name)));
+  function loadCurrent() {
+    const names = window.AdminViewLoadPlan.resourcesForView(
+      state.view, state.resource, CONFIG.resources, CONFIG.viewResources
+    );
+    return Promise.all(names.map(loadResource));
   }
 
-  function loadCurrent() {
-    if (state.view === "overview") return Promise.all(["orders", "users", "tickets"].filter((name) => resByName(name)).map(loadResource));
-    if (state.view === "analytics") return Promise.all(["posts", "products", "orders"].filter((name) => resByName(name)).map(loadResource));
-    if (state.view === "resource" && state.resource) return loadResource(state.resource);
-    return Promise.resolve([]);
+  function updateReloadButton() {
+    const button = $('[data-act="reload-data"]');
+    if (button) button.disabled = state.reloadPending;
+  }
+
+  // Explicit recovery action only; normal navigation and refresh remain view-scoped.
+  function loadConfiguredResources() {
+    const names = window.AdminViewLoadPlan.allConfiguredResources(CONFIG.resources);
+    return Promise.all(names.map(loadResource));
+  }
+
+  function notifyReloadResults(results, successMessage) {
+    if (!window.AdminReloadState.shouldNotify(results)) return;
+    const failed = results.filter((result) => !result.ok);
+    if (failed.length) {
+      toast("Reload failed: " + failed.map((result) => result.name).join(", "), "error");
+    } else {
+      toast(successMessage, "ok");
+    }
   }
 
   /* ---------- navigation ---------- */
@@ -946,7 +963,11 @@
       const button = target;
       if (button.disabled) return;
       button.disabled = true;
-      loadAll().then((results) => {
+      loadCurrent().then((results) => {
+        if (!results.length) {
+          toast("Nothing to refresh on this screen");
+          return;
+        }
         const failed = results.filter((result) => !result.ok);
         if (failed.length) {
           toast("Refresh failed: " + failed.map((result) => result.name).join(", "), "error");
@@ -955,6 +976,20 @@
         }
       }).finally(() => {
         button.disabled = false;
+      });
+      return;
+    }
+    if (act === "reload-data") {
+      event.preventDefault();
+      if (state.reloadPending) return;
+      state.reloadPending = true;
+      updateReloadButton();
+      loadConfiguredResources().then((results) => {
+        if (!results.length) toast("No configured resources to reload");
+        else notifyReloadResults(results, "All configured data reloaded");
+      }).finally(() => {
+        state.reloadPending = false;
+        updateReloadButton();
       });
       return;
     }
@@ -1018,7 +1053,11 @@
       const input = $("#token-input");
       if (!input) return;
       const token = input.value.trim();
+      const previousToken = Api.token();
       Api.setToken(token);
+      if (previousToken !== token) {
+        window.AdminResourceState.invalidateResources(state, window.AdminViewLoadPlan.allConfiguredResources(CONFIG.resources));
+      }
       if (!token && Api.authRequired()) {
         state.authed = false;
         state.cache = {};
@@ -1032,11 +1071,24 @@
         toast("Signed out — token cleared", "ok");
         return;
       }
-      toast(token ? "Token saved" : "Token cleared", "ok");
+      if (previousToken !== token) {
+        renderApp();
+        const names = window.AdminViewLoadPlan.allConfiguredResources(CONFIG.resources);
+        if (!names.length) toast(token ? "Token saved" : "Token cleared", "ok");
+        else loadConfiguredResources().then((results) => {
+          notifyReloadResults(results, token ? "Token saved and data reloaded" : "Token cleared and public data reloaded");
+        });
+      } else {
+        toast(token ? "Token saved" : "Token cleared", "ok");
+      }
       return;
     }
     if (act === "clear-token") {
+      const previousToken = Api.token();
       Api.setToken("");
+      if (previousToken) {
+        window.AdminResourceState.invalidateResources(state, window.AdminViewLoadPlan.allConfiguredResources(CONFIG.resources));
+      }
       if (Api.authRequired()) {
         state.authed = false;
         state.cache = {};
@@ -1051,7 +1103,15 @@
         return;
       }
       renderApp();
-      toast("Token cleared", "ok");
+      if (previousToken) {
+        const names = window.AdminViewLoadPlan.allConfiguredResources(CONFIG.resources);
+        if (!names.length) toast("Token cleared", "ok");
+        else loadConfiguredResources().then((results) => {
+          notifyReloadResults(results, "Token cleared and public data reloaded");
+        });
+      } else {
+        toast("Token cleared", "ok");
+      }
       return;
     }
     if (act === "test") {
@@ -1195,5 +1255,5 @@
   applySiteOverrides();
   applyTheme();
   renderApp();
-  if (state.authed) loadAll();
+  if (state.authed) loadCurrent();
 })();
