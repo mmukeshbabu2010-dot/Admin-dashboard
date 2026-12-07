@@ -940,6 +940,12 @@
     state.page = 1;
     state.sort = null;
     renderApp();
+    // The shell is re-rendered on navigation, so move keyboard focus into the
+    // new view instead of leaving focus on a detached navigation link.
+    const mainView = $("#view");
+    if (mainView && typeof mainView.focus === "function") {
+      mainView.focus({ preventScroll: true });
+    }
     updateSub();
     loadCurrent();
     window.scrollTo(0, 0);

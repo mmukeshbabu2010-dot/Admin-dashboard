@@ -78,3 +78,29 @@ test("authenticated shell provides a keyboard skip link and main landmark", () =
   assert.match(appSource, /<main class="main" id="main-content">/);
   assert.match(appSource, /<section id="view" tabindex="-1" aria-label="Main content">/);
 });
+
+
+test("route navigation moves focus to the newly rendered main view", () => {
+  const goFunction = extractFunction(appSource, "go");
+  const events = [];
+  let rendered = false;
+  const mainView = {
+    focus(options) {
+      assert.equal(rendered, true, "focus happens after the new view is rendered");
+      events.push(options);
+    }
+  };
+  const context = {
+    state: { view: "overview", resource: null, q: "search", page: 3, sort: "name" },
+    renderApp() { rendered = true; },
+    $: (selector) => selector === "#view" ? mainView : null,
+    updateSub() {},
+    loadCurrent() {},
+    window: { scrollTo() {} }
+  };
+  vm.runInNewContext(goFunction + "; globalThis.run = go;", context);
+  context.run("sites");
+  assert.equal(context.state.view, "sites");
+  assert.equal(context.state.resource, null);
+  assert.deepEqual(events, [{ preventScroll: true }]);
+});
