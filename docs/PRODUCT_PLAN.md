@@ -63,7 +63,7 @@ The dashboard browser should call only the dashboard's same-origin API. The dash
 - Generic table/form CRUD shell driven by resource configuration and REST endpoint templates.
 - Demo mode with sample data in browser `localStorage`; this is for interface exploration, not real authentication.
 - Website registration scratchpad in `js/site-registry.js`: HTTPS URL, display name, provider label and optional repository reference. Metadata is stored in browser `localStorage`, not in an authenticated multi-user registry.
-- Non-demo API path in `js/api.js` for a configured REST API. A user-entered bearer/API token is stored in tab-scoped `sessionStorage`; it remains accessible to page JavaScript and is not a secure server-side session. The API client does not implement the platform's production identity/control plane.
+- Non-demo API path for a configured REST API. Live browser authentication now requires server-managed HttpOnly cookies; bearer/API-key tokens are not stored in browser storage or rendered into the DOM. The API client does not implement the platform's production identity/control plane; the backend must implement cookie issuance and logout/revocation.
 - Modal focus handling, page scroll lock, keyboard focus trapping, responsive navigation and reduced-motion CSS.
 - The Overview is now a generic workspace summary driven by the local `viewResources.overview` configuration. Shipped sample resources remain demo-shaped (`users`, `orders`, `posts`, `products`, `portfolio`, `tickets`), and Analytics still has content/e-commerce assumptions. Navigation and Analytics are not yet capability-driven.
 

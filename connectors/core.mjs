@@ -99,6 +99,6 @@ export function pickAllowedFields(input, fields, { required = [] } = {}) {
 }
 
 export function safeIdentifier(value) {
-  if (typeof value !== "string" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(value)) throw new TypeError("invalid_identifier");
+  if (typeof value !== "string" || RESERVED_KEYS.has(value) || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(value)) throw new TypeError("invalid_identifier");
   return value;
 }

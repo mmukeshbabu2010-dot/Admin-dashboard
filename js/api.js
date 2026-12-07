@@ -10,9 +10,9 @@
   const API = CONFIG.api;
   const DEMO_KEY = "admin_dashboard_demo_v1";
   const SITE_KEY = "admin_dashboard_site_v1";
-  const SESSION_TOKEN_KEY = "admin_dashboard_session_token_v2";
-  // Clear the legacy persistent token key during upgrade; new tokens are tab-scoped.
-  try { localStorage.removeItem(API.auth.tokenKey); } catch (e) {}
+  // Live authentication uses server-set HttpOnly cookies; browser JavaScript never stores API tokens.
+  try { localStorage.removeItem("admin_token"); } catch (e) {}
+  try { sessionStorage.removeItem("admin_dashboard_session_token_v2"); } catch (e) {}
   const SAMPLE = window.SAMPLE_DATA || {};
 
   function clone(value) { return JSON.parse(JSON.stringify(value)); }
@@ -111,11 +111,14 @@
 
     authRequired: function () { return !this.isDemo() && API.auth.type !== "none"; },
 
-    token: function () { try { return sessionStorage.getItem(SESSION_TOKEN_KEY) || ""; } catch (e) { return ""; } },
-    setToken: function (token) { try { if (token) sessionStorage.setItem(SESSION_TOKEN_KEY, String(token)); else sessionStorage.removeItem(SESSION_TOKEN_KEY); } catch (e) { throw new Error("Session storage is unavailable. Please enable it and try again."); } },
-    clearToken: function () { try { sessionStorage.removeItem(SESSION_TOKEN_KEY); } catch (e) {} },
+    token: function () { return ""; },
+    setToken: function () { throw new Error("Browser-managed API tokens are disabled. Configure HttpOnly cookie authentication on your backend."); },
+    clearToken: function () {},
 
-    logout: function () { this.clearToken(); },
+    logout: function () {
+      if (this.isDemo() || API.auth.type === "none") return Promise.resolve();
+      return this.req("POST", API.endpoints.logout || "/auth/logout", { body: {} });
+    },
 
     resetDemo: function () { Demo.reset(); },
 
@@ -145,16 +148,26 @@
       let route = String(path || "")
         .replace(/\{resource\}/g, resource || "")
         .replace(/\{id\}/g, encodeURIComponent(id == null ? "" : id));
-      const base = String(API.baseUrl || "").replace(/\/+$/, "");
-      return base + (route.charAt(0) === "/" ? route : "/" + route);
+      let base;
+      try { base = new URL(String(API.baseUrl || "")); } catch { throw new Error("Invalid API base URL."); }
+      const allowedHosts = Array.isArray(API.allowedHosts) ? API.allowedHosts.map((host) => String(host).toLowerCase()) : [];
+      if (base.protocol !== "https:" || base.port || base.username || base.password || base.search || base.hash ||
+          !allowedHosts.includes(base.hostname.toLowerCase())) {
+        throw new Error("API base URL must use HTTPS and an explicitly allowlisted hostname.");
+      }
+      if (!route.startsWith("/") || route.startsWith("//") || /[\\%?#]/.test(route)) throw new Error("API endpoint must be a fixed path without escapes, queries or fragments.");
+      const basePath = base.pathname.replace(/\/$/, "");
+      const target = new URL(basePath + (route.charAt(0) === "/" ? route : "/" + route), base.origin);
+      if (target.origin !== base.origin || target.search || target.hash || !target.pathname.startsWith(basePath + "/")) {
+        throw new Error("API route is outside the configured base path.");
+      }
+      return target.toString();
     },
 
     headers: function () {
       const headers = { "Content-Type": "application/json", Accept: "application/json" };
-      const token = this.token();
-      if (token) {
-        if (API.auth.type === "bearer") headers.Authorization = "Bearer " + token;
-        else if (API.auth.type === "apikey") headers[API.auth.headerName || "X-API-Key"] = token;
+      if (!["none", "cookie"].includes(API.auth.type)) {
+        throw new Error("Only server-managed HttpOnly cookie authentication is supported in live mode.");
       }
       return headers;
     },
@@ -179,6 +192,8 @@
       const response = await fetch(url, {
         method: method,
         headers: this.headers(),
+        credentials: API.auth.type === "cookie" ? (API.auth.credentials || "include") : "omit",
+        redirect: "error",
         body: options.body === undefined ? undefined : JSON.stringify(options.body)
       });
 
@@ -216,16 +231,10 @@
     },
 
     login: async function (email, password) {
-      if (this.isDemo()) {
-        this.setToken("demo-token");
-        return "demo-token";
-      }
-      const result = await this.req("POST", API.endpoints.login, { body: { email: email, password: password } });
-      const field = API.auth.tokenField;
-      const token = result && (result[field] || result.token || result.access_token);
-      if (!token) throw new Error("Login succeeded but no token was returned.");
-      this.setToken(token);
-      return token;
+      if (this.isDemo()) return true;
+      if (API.auth.type !== "cookie") throw new Error("Configure HttpOnly cookie authentication on your backend before enabling live mode.");
+      await this.req("POST", API.endpoints.login, { body: { email: email, password: password } });
+      return true;
     },
 
     normalizeList: function (result) {

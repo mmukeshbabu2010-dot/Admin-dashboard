@@ -143,7 +143,7 @@
     requestIds: {},
     requestSequence: 0,
     reloadPending: false,
-    authed: !Api.authRequired() || !!Api.token()
+    authed: !Api.authRequired()
   };
 
   let modalTrigger = null;
@@ -716,12 +716,8 @@
       + '<button class="btn" data-act="reload-data"' + (state.reloadPending ? ' disabled' : '') + '>Reload all configured data</button></div>'
       + '<p class="hint">To point this dashboard at your platform, edit <code>js/config.js</code> and set <code>settings.demoMode</code> to <code>false</code>.</p>'
       + "</div></section>"
-      + '<section class="panel"><div class="panel-head"><h2>API token</h2></div><div class="panel-body">'
-      + '<p class="hint" style="margin:0 0 12px">Only used in live mode. Stored in this browser.</p>'
-      + '<label class="field-label" for="token-input">Token</label>'
-      + '<input id="token-input" type="password" placeholder="Paste your token…" value="' + esc(Api.token()) + '">'
-      + '<div class="panel-actions"><button class="btn primary" data-act="save-token">Save token</button>'
-      + '<button class="btn" data-act="clear-token">Clear</button></div>'
+      + '<section class="panel"><div class="panel-head"><h2>Authentication</h2></div><div class="panel-body">'
+      + '<p class="hint" style="margin:0">Live mode accepts server-managed HttpOnly cookies only. The dashboard does not store API tokens in browser storage or render secrets into the page. Configure Secure, HttpOnly and SameSite cookie flags plus a server-side logout/revocation endpoint on your backend.</p>'
       + "</div></section></div>"
       + '<section class="panel" style="margin-top:16px"><div class="panel-head"><h2>Site &amp; portfolio</h2></div><div class="panel-body">'
       + '<p class="hint" style="margin:0 0 14px">Brand, accent and explorer details. Saved to this browser, and synced to your API when <code>demoMode</code> is off.</p>'
@@ -945,7 +941,7 @@
     }
     if (act === "logout") {
       event.preventDefault();
-      Api.logout();
+      Api.logout().catch((error) => toast(error.message || "Server logout failed", "error"));
       state.authed = SETTINGS.demoMode ? false : !Api.authRequired();
       state.cache = {};
       state.errors = {};
@@ -1063,71 +1059,7 @@
       }
       return;
     }
-    if (act === "save-token") {
-      const input = $("#token-input");
-      if (!input) return;
-      const token = input.value.trim();
-      const previousToken = Api.token();
-      Api.setToken(token);
-      if (previousToken !== token) {
-        window.AdminResourceState.invalidateResources(state, window.AdminViewLoadPlan.allConfiguredResources(CONFIG.resources));
-      }
-      if (!token && Api.authRequired()) {
-        state.authed = false;
-        state.cache = {};
-        state.errors = {};
-        state.totals = {};
-        state.serverPaged = {};
-        state.requestIds = {};
-        state.view = "overview";
-        state.resource = null;
-        renderApp();
-        toast("Signed out — token cleared", "ok");
-        return;
-      }
-      if (previousToken !== token) {
-        renderApp();
-        const names = window.AdminViewLoadPlan.allConfiguredResources(CONFIG.resources);
-        if (!names.length) toast(token ? "Token saved" : "Token cleared", "ok");
-        else loadConfiguredResources().then((results) => {
-          notifyReloadResults(results, token ? "Token saved and data reloaded" : "Token cleared and public data reloaded");
-        });
-      } else {
-        toast(token ? "Token saved" : "Token cleared", "ok");
-      }
-      return;
-    }
-    if (act === "clear-token") {
-      const previousToken = Api.token();
-      Api.setToken("");
-      if (previousToken) {
-        window.AdminResourceState.invalidateResources(state, window.AdminViewLoadPlan.allConfiguredResources(CONFIG.resources));
-      }
-      if (Api.authRequired()) {
-        state.authed = false;
-        state.cache = {};
-        state.errors = {};
-        state.totals = {};
-        state.serverPaged = {};
-        state.requestIds = {};
-        state.view = "overview";
-        state.resource = null;
-        renderApp();
-        toast("Signed out", "ok");
-        return;
-      }
-      renderApp();
-      if (previousToken) {
-        const names = window.AdminViewLoadPlan.allConfiguredResources(CONFIG.resources);
-        if (!names.length) toast("Token cleared", "ok");
-        else loadConfiguredResources().then((results) => {
-          notifyReloadResults(results, "Token cleared and public data reloaded");
-        });
-      } else {
-        toast("Token cleared", "ok");
-      }
-      return;
-    }
+
     if (act === "test") {
       const button = target;
       button.disabled = true;

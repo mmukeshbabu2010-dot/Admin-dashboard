@@ -22,7 +22,7 @@ Website owner's adapter (server)
 Website owner's existing backend
 ```
 
-The dashboard browser should call only the dashboard's same-origin API. The website adapter owns provider SDK clients and credentials, resolves the actor/site, authorizes every operation and exposes only configured capabilities. Do not make the browser call customer databases directly.
+The dashboard browser should call only the dashboard's same-origin API. The website adapter owns provider SDK clients and credentials, resolves the actor/site, authorizes every operation and exposes only configured capabilities. Supabase, Firebase and D1 resources must configure a siteField that stores the trusted site ID; all provider operations are filtered by it and create operations inject it from the resolved site. Do not make the browser call customer databases directly.
 
 ## 2. Reference provider drivers
 
@@ -69,8 +69,9 @@ const connector = createSupabaseConnector({
     pages: {
       table: "pages",
       idField: "id",
+      siteField: "site_id", // mandatory tenant partition column, populated by the trusted adapter
       fields: ["id", "title", "slug", "published"],
-      writableFields: ["title", "slug", "published"],
+      writableFields: ["title", "slug", "published"], // site_id is never writable by the caller
       operations: ["list", "get", "create", "update"]
     }
   },

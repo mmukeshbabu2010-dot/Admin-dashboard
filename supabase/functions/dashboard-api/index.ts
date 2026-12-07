@@ -1,3 +1,4 @@
+import { readLimitedBody } from "../_shared/read-limited-body.mjs";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
@@ -67,10 +68,12 @@ function parseTxt(data: string): string {
   return parts.map((part) => part.slice(1, -1).replace(/\\(["\\])/g, "$1")).join("");
 }
 async function readBody(request: Request) {
-  const length = Number(request.headers.get("content-length") || "0");
-  if (length > 8192) throw new HttpError(413, "request_too_large");
-  const raw = await request.text();
-  if (raw.length > 8192) throw new HttpError(413, "request_too_large");
+  let raw: string;
+  try { raw = await readLimitedBody(request, 8192); }
+  catch (error) {
+    if (error instanceof RangeError && error.message === "request_too_large") throw new HttpError(413, "request_too_large");
+    throw new HttpError(400, "invalid_body_encoding");
+  }
   try { return raw ? JSON.parse(raw) : {}; } catch { throw new HttpError(400, "invalid_json"); }
 }
 async function authenticate(request: Request) {

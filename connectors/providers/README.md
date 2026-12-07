@@ -28,3 +28,10 @@ Execution requires an authenticated actor and resolved site, rejects unregistere
 These are reference drivers, not hosted integrations, provider OAuth flows or one-click setup. They do not implement every product from each provider. Cloudflare KV/R2 and additional services require separate drivers.
 
 See [`../../docs/website-integration.md`](../../docs/website-integration.md) for the integration architecture and [`../../docs/security-model.md`](../../docs/security-model.md) for production requirements.
+
+
+## Required per-site data partition
+
+Each Supabase, Firebase and D1 resource configuration must set siteField to the column/property that stores the trusted site ID (for example, site_id). The field is automatically included in projections, filtered on reads and writes, and injected on create. It is excluded from writable fields so clients cannot move records between sites. Existing tables/collections must be migrated and backfilled before enabling these drivers. Do not use these shared-database drivers without a real site partition field.
+
+Custom REST routes using POST, PUT or PATCH must declare bodyFields with the exact allowed upstream fields. Unknown fields are rejected. Never allow privilege fields unless the product explicitly requires them and the server separately authorizes the operation.
