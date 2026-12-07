@@ -5,7 +5,7 @@
   "description": "Standalone website admin dashboard with provider-neutral BYO backend connectors",
   "scripts": {
     "test": "node --test tests/*.mjs",
-    "check": "node --check js/view-load-plan.js && node --check js/resource-state.js && node --check js/reload-state.js && node --check js/workspace-overview.js && node --check security/credential-encryption.mjs && node --check security/signed-requests.mjs && node --check js/api.js && node --check js/app.js && node --check js/modal-accessibility.js && node --check js/site-registry.js && node --check sdk/client.js && node --check examples/node-adapter/handler.mjs && node --check connectors/core.mjs && node --check connectors/providers/supabase.mjs && node --check connectors/providers/firebase-admin.mjs && node --check connectors/providers/cloudflare-d1.mjs && node --check connectors/providers/custom-rest.mjs"
+    "check": "node --check js/view-load-plan.js && node --check js/resource-state.js && node --check js/reload-state.js && node --check js/workspace-overview.js && node --check security/credential-encryption.mjs && node --check security/signed-requests.mjs && node --check js/api.js && node --check js/app.js && node --check js/modal-accessibility.js && node --check js/site-registry.js && node --check sdk/client.js && node --check examples/node-adapter/handler.mjs && node --check connectors/core.mjs && node --check connectors/providers/supabase.mjs && node --check connectors/providers/firebase-admin.mjs && node --check connectors/providers/cloudflare-d1.mjs && node --check connectors/providers/custom-rest.mjs && node --check supabase/functions/dashboard-api/read-body.mjs"
   },
   "engines": {
     "node": ">=18"

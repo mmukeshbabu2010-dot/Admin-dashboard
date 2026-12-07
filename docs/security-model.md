@@ -17,7 +17,7 @@
 - Finite, explicit operation registry and namespaced operation identifiers.
 - Actor and resolved-site context required before execution.
 - Operation-level authorization hook before the provider handler runs.
-- Bounded JSON input and rejection of unregistered operations and prototype-related keys.
+- Bounded JSON input measured in UTF-8 bytes and rejection of unregistered operations and prototype-related keys.
 - Explicit provider resource/field/writable-field maps.
 - Audit metadata records actor, site, provider, operation, outcome and duration; payloads/secrets are not included by the core connector.
 - Audit failure after a committed provider operation is surfaced as `AUDIT_FAILED_AFTER_OPERATION` with the result and `operationCommitted`; callers must not blindly retry.
@@ -39,6 +39,14 @@ The read-only Node adapter example requires an injected `verifyRequest` callback
 The migration and Edge Function reference include Auth identity, workspace/site memberships, RLS, DNS TXT ownership challenges, transactional pairing creation/verification, per-user pairing limits, site-scoped audit visibility and privileged owner-offboarding preparation. The Edge Function restricts browser origins to configured dashboard origins and checks the authenticated user and site membership.
 
 These are static/code-level reference controls. The migration and Edge Function have not been deployed and tested against a live Supabase project. The current capability/health endpoints explicitly return `connected: false` / `not_connected` until an adapter is configured.
+
+## 3. Untrusted content and prompt-injection boundary
+
+- The current repository does not implement an LLM, retrieval-augmented generation pipeline, or autonomous agent that can invoke dashboard tools. A live prompt-injection execution path was therefore not identified in this code snapshot.
+- Website content, API responses, connector payloads, logs and other externally authored text must nevertheless be treated as untrusted data. Instruction-like strings inside those values must never grant roles, select privileged operations, alter tenant scope or bypass server-side authorization.
+- Connector authorization is deterministic and occurs on the server before payload validation or provider dispatch. Provider handlers are selected from a finite configured operation registry; untrusted text is not interpreted as executable instructions by this layer.
+- If an AI assistant or agent is added later, retrieved/site content must be isolated as quoted data with provenance. Tool permissions, target IDs, schemas, tenant checks and consequential-action approvals must be enforced independently by application code, never by model instructions alone.
+- Regression tests include hostile instruction-like connector content and assert that denied operations remain denied. This is not evidence that a future LLM integration is injection-resistant; that integration will require a separate end-to-end review.
 
 ## 3. Browser prototype limitations
 
