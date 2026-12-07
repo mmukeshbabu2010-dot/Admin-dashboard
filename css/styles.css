@@ -299,3 +299,50 @@ body.modal-open{overflow:hidden}
 .workspace-resource-action{display:flex;justify-content:flex-end;min-height:24px}.workspace-open,.workspace-retry{display:inline-flex;align-items:center;gap:4px;padding:0;border:0;background:none;color:var(--accent);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;text-decoration:none}.workspace-open:hover,.workspace-retry:hover{text-decoration:underline}
 @media(max-width:900px){.workspace-resource-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.workspace-context{flex-direction:column;gap:16px;padding:16px}.workspace-context-side{width:auto;padding:14px 0 0;border-left:0;border-top:1px solid var(--line)}.workspace-resource-grid{grid-template-columns:1fr}.workspace-section-head{align-items:flex-start;flex-direction:column}}
+
+
+/* Familiar, disclosure-based mobile navigation and accessible touch targets. */
+.skip-link{
+  position:fixed;top:-60px;left:12px;z-index:100;
+  padding:10px 14px;border-radius:6px;background:var(--ink);color:#fff;
+  font-size:13px;font-weight:600;
+}
+.skip-link:focus{top:12px;color:#fff;text-decoration:none}
+.nav-toggle{display:none}
+@media(max-width:900px){
+  .sidebar{
+    position:relative;height:auto;display:grid;grid-template-columns:minmax(0,1fr) auto;
+    align-items:center;overflow:visible;padding:10px 12px;gap:8px;
+    border-right:0;border-bottom:1px solid var(--line);
+  }
+  .brand{min-width:0;padding:0;white-space:nowrap}
+  .brand-text small{display:none}
+  .nav-toggle{
+    display:inline-flex;grid-column:2;grid-row:1;min-width:76px;min-height:44px;
+    justify-content:center;gap:8px;border-color:var(--line);
+  }
+  .nav{
+    display:none;grid-column:1/-1;grid-row:2;flex:none;min-width:0;width:100%;
+    flex-direction:column;gap:2px;overflow:visible;padding:8px 0 2px;
+    border-top:1px solid var(--line);
+  }
+  .sidebar.nav-open .nav{display:flex}
+  .nav-label{display:block;padding:10px 10px 4px}
+  .nav-item{width:100%;min-height:44px;padding:10px 12px}
+  .sidebar-foot{
+    display:flex;grid-column:1/-1;grid-row:3;margin-top:0;
+    padding:10px 8px 2px;border-top:1px solid var(--line);
+  }
+  .topbar{padding:14px 16px}
+  #view{padding:16px 16px 48px}
+  .metrics{grid-template-columns:1fr 1fr}
+  .metric{padding:12px 14px}
+  .metric-value{font-size:20px}
+  .btn{height:auto;min-height:44px}
+  .icon-btn{width:44px;height:44px}
+  .workspace-open,.workspace-retry{min-height:44px}
+}
+@media(max-width:560px){
+  .form-grid{grid-template-columns:1fr}
+  .search{max-width:none}
+}
