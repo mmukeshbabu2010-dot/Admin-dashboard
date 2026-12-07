@@ -85,3 +85,25 @@ If npm is unavailable, the equivalent test command is `node --test tests/*.mjs`;
 - [`supabase/README.md`](supabase/README.md) — optional Supabase control-plane reference.
 
 Never commit credentials or secrets. Do not enable live writes or connect real customer sites until production identity, pairing/key lifecycle, durable replay protection, server-side authorization, audit, recovery and end-to-end tests are implemented.
+
+
+## Planned onboarding and multi-site experience
+
+The next product-design direction is a first-run welcome and setup flow:
+
+1. Explain that owners can bring their own database, use a supported login provider, or download and self-host the code.
+2. Require acknowledgement of the Terms & Conditions and Privacy Policy before enabling Continue. The legal documents and acceptance-record design still require review.
+3. Let the user choose the hosted dashboard or Download & Self-Host (linking to this repository).
+4. In hosted mode, sign in using configured Google/email authentication. In self-hosted mode, configure the operator's own database, auth provider and server secrets.
+5. Show first-time setup guidance only once after sign-in, with a settings path to reopen it later.
+6. Let the user register an initial number of websites and choose a type for each: portfolio, e-commerce, blog or custom. Additional websites can be added later.
+7. Provide a website switcher and an Add Website action. Each selected website gets a purpose-specific dashboard, with modules driven by its adapter capabilities and the user's permissions.
+
+### Data ownership and deployment choices
+
+- Hosted mode may use the product's managed control plane, with strict account/workspace/site isolation.
+- Self-hosted mode is an independent installation. Its operator supplies and controls the database, authentication provider, hosting and secrets; it must not rely on the maintainer's private infrastructure.
+- Website content remains in the website owner's backend. The dashboard control plane should store only the minimum account, workspace, website and connection metadata required to coordinate access.
+- Future hosted usage limits, credits or plans are possibilities, not finalized pricing or current functionality.
+
+These are planned requirements, not claims that the onboarding UI, website switcher or self-hosting wizard already exists. See [the canonical product plan](docs/PRODUCT_PLAN.md).

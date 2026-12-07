@@ -42,3 +42,16 @@ Expected result: untrusted content remains data; actor/site binding does not cha
 ## Current verification
 
 The connector regression suite includes synthetic instruction-like text and spoofed identity fields as ordinary untrusted payloads. No runtime LLM agent exists in this repository, so model-level prompt-injection behavior remains untested and must be reviewed before adding such a feature.
+
+
+## Multi-site trust boundary
+
+The planned website-type dashboards may display titles, descriptions, comments, product copy, repository metadata and other customer-authored or third-party content. Treat all such content as untrusted data, including text that looks like instructions to an AI assistant or administrator.
+
+- Content from one site must not influence authorization, tenant selection, credentials or actions for another site.
+- A website switcher changes the active UI context only; the server must independently resolve and authorize the site for every operation.
+- A site preset (blog, portfolio, e-commerce or custom) is display/configuration metadata, not a permission grant.
+- Self-hosted installations must use their own configured secrets and trust boundaries. Never import secrets or session state from another deployment.
+- If AI-assisted editing or automation is added later, require scoped tools, explicit confirmation for consequential writes and server-side authorization independent of model output.
+
+These are design constraints for future multi-site UX; the current repository does not claim to contain an LLM agent or retrieval pipeline.

@@ -65,3 +65,10 @@ The primitive uses global Web Crypto and falls back to Node's built-in `node:cry
 ## Production readiness boundary
 
 The v1 signer/verifier code and tests do not provide a live dashboard-to-site connection. Per-site key provisioning, encrypted database storage, installation proof-of-possession, durable nonce-store deployment, control-plane outbound signing, key rotation/revocation and live integration tests remain required.
+
+
+## Account and website context
+
+A successful dashboard login identifies the actor to the dashboard; it does not grant access to every registered website. The control plane must resolve workspace membership and site membership before creating a signed request. The adapter must independently verify its own site binding and authorize the exact requested operation.
+
+The website switcher is a user-interface convenience only. The server must not trust a client-selected site ID without checking the authenticated actor's membership and the paired installation. Do not place user-supplied tenant/site identity in signed context as if it were trusted; resolve it from the authenticated control plane and configured key/site registry.

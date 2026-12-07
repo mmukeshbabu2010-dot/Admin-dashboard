@@ -34,3 +34,10 @@ node --test tests/node-adapter.test.mjs tests/signed-requests.test.mjs
 ```
 
 See [`../../docs/signed-request-protocol.md`](../../docs/signed-request-protocol.md) and [`../../docs/key-provisioning-design.md`](../../docs/key-provisioning-design.md).
+
+
+## Multi-user and self-hosted deployment notes
+
+This example is intended to run inside the website owner's trusted server environment. A self-hosted dashboard operator must supply their own database, auth provider, server secrets, per-site key lookup, durable replay store and authorization implementation. Do not copy credentials from another deployment or rely on the repository maintainer's cloud project.
+
+Dashboard login and site ownership are separate. Resolve the authenticated actor and exact site from trusted server-side context, then authorize every operation. The future portfolio/blog/e-commerce/custom dashboard presets do not add capabilities to this read-only example; it still exposes only the two GET endpoints listed above.

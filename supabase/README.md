@@ -88,3 +88,15 @@ Before deleting an Auth user through the Supabase Admin API, call `prepare_user_
 ## Validation warning
 
 The Deno import map and lockfile for the Edge Function live in `supabase/functions/deno.json` and `supabase/functions/deno.lock`. Validate the function with `deno check --config supabase/functions/deno.json supabase/functions/dashboard-api/index.ts` and `deno lint --config supabase/functions/deno.json supabase/functions/dashboard-api/index.ts supabase/functions/_shared/session-cookies.mjs` before deployment. The repository includes static contract tests for migration expectations, but these do not execute PostgreSQL or validate RLS against a live Supabase project. Deploy first to a disposable project and test Auth, RLS, pairing concurrency, audit visibility and offboarding before considering production use.
+
+
+## Hosted versus self-hosted product boundary
+
+This Supabase project is an optional reference for the **managed dashboard control plane**. It must not become a hidden dependency for people who download or fork the dashboard.
+
+- In a managed hosted offering, the product operator may run this control plane and provide configured Google/email sign-in, private workspaces and website registry records.
+- In a self-hosted deployment, the operator must configure their own Supabase project (or another supported auth/control-plane implementation), database, allowed origins and server-only secrets. Do not point a self-hosted installation at the maintainer's project or reuse its session secret/service-role key.
+- The customer's website content database remains independent. This optional control plane stores identity/workspace/site/connection metadata; it is not a universal customer content database.
+- Authentication establishes the user's identity. Workspace/site membership, ownership verification, adapter pairing and operation authorization remain separate server-side checks.
+- A future welcome screen, consent gate, hosted/self-hosted choice, one-time first-login setup and website switcher are product requirements only; this reference does not yet implement those UI flows.
+- If hosted credits, quotas or paid plans are introduced later, their metering, consent, retention and billing rules require a separate design. No pricing or credit model is defined here.

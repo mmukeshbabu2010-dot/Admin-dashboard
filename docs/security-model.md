@@ -117,3 +117,26 @@ The current product has no LLM agent or retrieval pipeline. See prompt-injection
 - `DASHBOARD_SESSION_SECRET` must be at least 32 random bytes and must remain in Supabase server-side secrets. Rotating it invalidates outstanding CSRF tokens; clients obtain a new token through `/auth/session`.
 
 The optional Supabase Edge Function and the cookie helpers have unit/contract tests only. No live Auth, browser cookie, CORS, session rotation, or logout-revocation test has been run.
+
+
+## Account, workspace and website isolation for the planned multi-site product
+
+The planned sign-in and website-switching experience adds a clear authorization hierarchy:
+
+authenticated user → workspace membership → site membership → capability → operation
+
+Every API request must resolve this hierarchy on the server. Never rely on hidden navigation, client-side user/site filters, browser storage, route IDs or a selected website in the UI as authorization. Enforce RLS or equivalent database policies and test both cross-user and cross-site access denial.
+
+### Hosted and self-hosted trust boundaries
+
+- Hosted mode uses the product's managed identity/control plane, with private per-user/workspace/site records.
+- Self-hosted mode is an independent operator-controlled deployment with its own database, auth provider, session secrets and provider credentials. It must not call the maintainer's private Supabase project or use their credits by default.
+- Website content remains in the website owner's backend. Store only the minimum control-plane metadata needed to manage identities, memberships, site connections and consented configuration.
+- Google/email login is an authentication option, not proof of ownership of a website. Ownership verification and adapter pairing remain separate checks.
+- Terms/Privacy acknowledgement records must be designed deliberately and must not be treated as authorization or legal approval by themselves.
+
+### UI isolation requirements
+
+A portfolio/blog/e-commerce/custom preset changes presentation only. The server-provided capabilities and the current actor's permissions determine which modules and operations are available. On site switch, isolate or invalidate cached records, pending requests and mutation state so one site's data cannot flash or be submitted in another site's context.
+
+The proposed first-time setup popup must be shown once per authenticated account/deployment and persisted safely; it is not a security control. The website switcher must provide an accessible Add Website action beyond long-press.

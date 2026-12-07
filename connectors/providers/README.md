@@ -35,3 +35,16 @@ See [`../../docs/website-integration.md`](../../docs/website-integration.md) for
 Each Supabase, Firebase and D1 resource configuration must set siteField to the column/property that stores the trusted site ID (for example, site_id). The field is automatically included in projections, filtered on reads and writes, and injected on create. It is excluded from writable fields so clients cannot move records between sites. Existing tables/collections must be migrated and backfilled before enabling these drivers. Do not use these shared-database drivers without a real site partition field.
 
 Custom REST routes using POST, PUT or PATCH must declare bodyFields with the exact allowed upstream fields. Unknown fields are rejected. Never allow privilege fields unless the product explicitly requires them and the server separately authorizes the operation.
+
+
+## Deployment and identity ownership
+
+A provider driver is configured by the owner of the website or by the operator of a self-hosted dashboard installation. It must not assume that every customer uses the maintainer's database or identity provider.
+
+- Hosted dashboard identity and customer website data are separate concerns.
+- A self-hosted installation supplies its own database, auth provider and server-side provider credentials.
+- The website adapter must derive the trusted actor and site from verified server-side context. Never accept a tenant, user, role or site identity as authoritative merely because the browser submitted it.
+- Portfolio, e-commerce, blog and custom presets are presentation choices; actual operations remain explicit and capability-limited.
+- Separate websites require separate site-scoped authorization and data partitions even when they share one provider project/database.
+
+The first-run onboarding, deployment choice and website switcher are planned UI features; they do not change this server-side trust contract.

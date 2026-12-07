@@ -119,3 +119,14 @@ See [`../supabase/README.md`](../supabase/README.md).
 - The local browser registry is metadata only; adding a website does not install an adapter or connect a backend.
 
 Do not place real provider credentials in the static preview. The product is not production-ready.
+
+
+## Planned onboarding and customer-owned deployments
+
+The product will offer a first-run choice between a managed hosted dashboard and Download & Self-Host. This is a planned flow, not a currently implemented deployment wizard.
+
+For self-hosting, the operator must configure their own hosting, database, authentication provider and server-side secrets. The source repository is reusable code; downloading or forking it does not automatically create a backend, provision a database, deploy an adapter or connect a website. Never ship maintainer credentials or silently point a fork at the maintainer's control plane.
+
+The hosted onboarding is expected to collect initial website intent and classify each site as portfolio, blog, e-commerce or custom. This selects a starting dashboard layout only. The adapter's actual capabilities and the signed-in user's permissions determine what can be viewed or edited.
+
+A website switcher with an accessible Add Website action will let users add sites after onboarding. Long-press can be an optional touch shortcut, but a visible menu/action must also work with keyboard and pointer input. Switching sites must preserve strict server-side site scoping and prevent stale data from the previous site appearing in the new context.
