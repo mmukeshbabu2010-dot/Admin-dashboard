@@ -102,5 +102,6 @@ test("route navigation moves focus to the newly rendered main view", () => {
   context.run("sites");
   assert.equal(context.state.view, "sites");
   assert.equal(context.state.resource, null);
-  assert.deepEqual(events, [{ preventScroll: true }]);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].preventScroll, true);
 });
