@@ -51,8 +51,8 @@ export function loadDashboardServerConfig(env = process.env) {
 
   const publicOrigin = parseOrigin(required(env, "DASHBOARD_PUBLIC_ORIGIN", errors), "DASHBOARD_PUBLIC_ORIGIN", production, errors);
   const allowedOriginsInput = value(env, "DASHBOARD_ALLOWED_ORIGINS");
-  const allowedOrigins = (allowedOriginsInput ? allowedOriginsInput.split(",") : [publicOrigin])
-    .map((origin) => parseOrigin(origin.trim(), "DASHBOARD_ALLOWED_ORIGINS entry", production, errors)).filter(Boolean);
+  const allowedOrigins = (allowedOriginsInput ? allowedOriginsInput.split(",") : (publicOrigin ? [publicOrigin] : []))
+    .map((origin) => parseOrigin(String(origin).trim(), "DASHBOARD_ALLOWED_ORIGINS entry", production, errors)).filter(Boolean);
   if (publicOrigin && !allowedOrigins.includes(publicOrigin)) errors.push("DASHBOARD_ALLOWED_ORIGINS must include DASHBOARD_PUBLIC_ORIGIN");
 
   const sessionSecret = value(env, "DASHBOARD_SESSION_SECRET");

@@ -17,6 +17,12 @@ test("self-hosted mode accepts owner-supplied auth and control-plane adapters", 
   assert.deepEqual(config.allowedOrigins, ["http://localhost:4173"]); assert.equal(config.session.httpOnly, true);
 });
 
+test("missing public origin is reported as a configuration error", () => {
+  const env = baseEnv();
+  delete env.DASHBOARD_PUBLIC_ORIGIN;
+  assert.throws(() => loadDashboardServerConfig(env), /DASHBOARD_PUBLIC_ORIGIN is required/);
+});
+
 test("Supabase is optional when both provider adapters are custom", () => {
   const config = loadDashboardServerConfig(baseEnv());
   assert.equal(config.identity.supabase, null); assert.equal(config.controlPlane.supabase, null);
