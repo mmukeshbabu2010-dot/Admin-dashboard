@@ -71,6 +71,7 @@
   /* ---------- icons ---------- */
   const ICONS = {
     overview: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+    menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
     users: '<circle cx="9" cy="8" r="3"/><path d="M3.5 19c.5-2.8 2.8-4.4 5.5-4.4s5 1.6 5.5 4.4"/><path d="M16 5.2a3 3 0 0 1 0 5.6"/><path d="M17.6 14.9c1.6.5 2.8 1.8 3.1 3.5"/>',
     orders: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
     posts: '<path d="M6 3h9l4 4v14H6V3Z"/><path d="M14 3v4h4M9 11h7M9 15h7M9 18h4"/>',
@@ -234,33 +235,48 @@
       + "</div></div>";
   }
 
+  function currentAttr(isCurrent) {
+    return isCurrent ? ' aria-current="page"' : "";
+  }
+
+  function setMobileNavOpen(open, returnFocus) {
+    const sidebar = $(".sidebar");
+    const toggle = $('[data-act="nav-toggle"]');
+    if (!sidebar || !toggle) return;
+    sidebar.classList.toggle("nav-open", !!open);
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    if (!open && returnFocus) toggle.focus();
+  }
+
   function shellView() {
     const active = state.view;
     const demo = !!SETTINGS.demoMode;
     const nav = CONFIG.resources.map((resource) => {
       const on = active === "resource" && state.resource === resource.name;
-      return '<a href="#" class="nav-item' + (on ? " active" : "") + '" data-act="nav" data-view="resource" data-res="' + esc(resource.name) + '">'
+      return '<a href="#" class="nav-item' + (on ? " active" : "") + '"' + currentAttr(on) + ' data-act="nav" data-view="resource" data-res="' + esc(resource.name) + '">'
         + '<span class="nav-icon">' + icon(resource.icon || "dot", 17) + "</span>" + esc(resource.label) + "</a>";
     }).join("");
     return '<div class="app">'
-      + '<aside class="sidebar">'
+      + '<a class="skip-link" href="#view">Skip to main content</a>'
+      + '<aside class="sidebar" aria-label="Primary navigation">'
       + '<div class="brand"><span class="logo">' + esc(BRAND.logoText || (BRAND.name || "A").charAt(0)) + "</span>"
       + '<span class="brand-text"><b>' + esc(BRAND.name || "Admin") + "</b><small>" + (demo ? "Demo workspace" : "Live workspace") + "</small></span></div>"
-      + '<nav class="nav">'
-      + '<a href="#" class="nav-item' + (active === "overview" ? " active" : "") + '" data-act="nav" data-view="overview"><span class="nav-icon">' + icon("overview", 17) + "</span>Overview</a>"
-       + '<a href="#" class="nav-item' + (active === "sites" ? " active" : "") + '" data-act="nav" data-view="sites"><span class="nav-icon">' + icon("globe", 17) + "</span>Websites</a>"
-      + '<a href="#" class="nav-item' + (active === "analytics" ? " active" : "") + '" data-act="nav" data-view="analytics"><span class="nav-icon">' + icon("chart", 17) + "</span>Analytics</a>"
+      + '<button type="button" class="nav-toggle btn ghost" data-act="nav-toggle" aria-controls="primary-navigation" aria-expanded="false"><span>Menu</span>' + icon("menu", 16) + "</button>"
+      + '<nav class="nav" id="primary-navigation" aria-label="Main">'
+      + '<a href="#" class="nav-item' + (active === "overview" ? " active" : "") + '"' + currentAttr(active === "overview") + ' data-act="nav" data-view="overview"><span class="nav-icon">' + icon("overview", 17) + "</span>Overview</a>"
+       + '<a href="#" class="nav-item' + (active === "sites" ? " active" : "") + '"' + currentAttr(active === "sites") + ' data-act="nav" data-view="sites"><span class="nav-icon">' + icon("globe", 17) + "</span>Websites</a>"
+      + '<a href="#" class="nav-item' + (active === "analytics" ? " active" : "") + '"' + currentAttr(active === "analytics") + ' data-act="nav" data-view="analytics"><span class="nav-icon">' + icon("chart", 17) + "</span>Analytics</a>"
       + '<p class="nav-label">Manage</p>' + nav
       + '<p class="nav-label">System</p>'
-      + '<a href="#" class="nav-item' + (active === "settings" ? " active" : "") + '" data-act="nav" data-view="settings"><span class="nav-icon">' + icon("settings", 17) + "</span>Settings</a>"
+      + '<a href="#" class="nav-item' + (active === "settings" ? " active" : "") + '"' + currentAttr(active === "settings") + ' data-act="nav" data-view="settings"><span class="nav-icon">' + icon("settings", 17) + "</span>Settings</a>"
       + "</nav>"
       + '<div class="sidebar-foot"><span class="env">' + (demo ? "Demo" : "Live") + '</span><a href="#" data-act="logout">Sign out</a></div>'
       + "</aside>"
-      + '<main class="main">'
+      + '<main class="main" id="main-content">'
       + '<header class="topbar"><div class="page-head"><h1>' + esc(pageTitle()) + "</h1><p class=\"sub\">" + esc(pageSubtitle()) + "</p></div>"
       + '<div class="actions"><span class="pill' + (demo ? " demo" : "") + '">' + (demo ? "Demo data" : "Live API") + "</span>"
       + '<button class="btn ghost" data-act="refresh" aria-label="Refresh">' + icon("refresh", 15) + "Refresh</button></div></header>"
-      + '<section id="view">' + viewBody() + "</section>"
+      + '<section id="view" tabindex="-1" aria-label="Main content">' + viewBody() + "</section>"
       + "</main></div>";
   }
 
@@ -938,6 +954,10 @@
       return;
     }
     const act = target.getAttribute("data-act");
+    if (act === "nav-toggle") {
+      setMobileNavOpen(target.getAttribute("aria-expanded") !== "true");
+      return;
+    }
     if (act === "nav") {
       event.preventDefault();
       go(target.getAttribute("data-view"), target.getAttribute("data-res"));
@@ -1256,7 +1276,11 @@
   document.addEventListener("keydown", (event) => {
     const overlay = $(".overlay");
     if (event.key === "Escape") {
-      if (overlay) { event.preventDefault(); closeModal(); }
+      if (overlay) { event.preventDefault(); closeModal(); return; }
+      if ($(".sidebar.nav-open")) {
+        event.preventDefault();
+        setMobileNavOpen(false, true);
+      }
       return;
     }
     if (event.key === "Tab" && overlay) {
