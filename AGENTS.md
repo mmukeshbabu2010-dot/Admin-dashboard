@@ -50,3 +50,20 @@ Report changed files, purpose, roadmap item, exact checks run/results, limitatio
 - Enforce identity, tenant isolation, permissions, audit and secret handling on the server; UI hiding is not authorization.
 - Evaluate a shared desktop shell such as Tauri 2 through a proof of concept before selecting it. Verify Windows 10/11 support, signing, packaging and updates before claiming compatibility.
 - A platform is supported only after installation, authentication, upgrade, security and OS-specific tests pass.
+
+## Additional product requirements: onboarding and multi-site experience
+
+Treat the following as planned product requirements, not implemented functionality:
+
+- The first-run welcome screen must identify the product as the Universal Admin Dashboard and clearly explain Bring Your Own Backend, self-hosting, and flexible authentication.
+- Show separate Terms & Conditions and Privacy Policy acceptance controls. Keep Continue disabled/neutral until all required acknowledgements are selected; then enable it with the active primary color. Legal copy must be reviewed before release.
+- After consent, let the user choose hosted use or Download & Self-Host. The download path may link to the official GitHub repository; it must not imply that code has been deployed.
+- Hosted and self-hosted deployments have separate trust/configuration boundaries. A self-hosted installation uses the operator's own database, auth provider and server secrets; it must not silently depend on the project maintainer's Supabase project or credentials.
+- Support Google/email login where configured, plus an adapter/configuration contract for customer-selected auth providers. Use the selected provider to issue/validate sessions; do not invent a client-side token authority.
+- Enforce user → workspace → site → operation authorization server-side. A user must never see another user's workspaces or websites.
+- First-time setup guidance appears only until completion is persisted for that account/deployment; later logins must not repeat it. Provide a way to revisit setup from settings.
+- Onboarding should collect an initial website count/intent, but users must be able to add more websites later without recreating their account.
+- Provide an Instagram-inspired website switcher with an Add Website action. Long-press may be an enhancement, but an accessible visible/menu alternative is required for keyboard, mouse and assistive-technology users.
+- Use website-type presets (portfolio, e-commerce, blog, custom) to shape each site's dashboard. Render modules from the adapter's actual capabilities and permissions; a type preset must never grant access or force unsupported modules.
+
+Before implementation, update tests and the canonical product plan. Do not describe these requirements as shipped until code, security tests and relevant deployment/browser evidence exist.

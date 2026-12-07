@@ -68,3 +68,15 @@ This repository currently contains the tested AES-256-GCM encryption/decryption 
 ## Client platform implications
 
 Key provisioning is a server-to-server trust concern, not a desktop/mobile client feature. Web and the planned Windows 10/11 desktop client must never receive per-site adapter secrets or signing keys. Future Linux, macOS, Android and iOS clients follow the same rule. Signing and key lookup remain on the trusted dashboard server; clients call the authenticated dashboard API only.
+
+## Deployment ownership and onboarding boundary
+
+The planned hosted/self-hosted choice must preserve the key ownership model:
+
+- Hosted mode may use the managed control plane to coordinate registered workspaces and sites.
+- A self-hosted deployment is operated independently and must generate/configure its own server-side secrets, database and authentication provider. It must never reuse the maintainer's session-signing secret, provider service-role key or customer-site signing keys.
+- Website owners provision credentials for their own adapters. A dashboard account login is not itself proof that a user owns every website they enter.
+- Each website pairing/key remains bound to one verified site and installation identity. A website switcher or site-type preset cannot broaden that binding.
+- Revocation, rotation and audit remain scoped to the relevant installation/site and authorized owner.
+
+The welcome screen, consent gate, deployment chooser and first-time website setup are planned UX only. Consent or successful account login is not a substitute for site ownership verification, key provisioning or authorization.

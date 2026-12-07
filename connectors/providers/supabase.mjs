@@ -10,36 +10,39 @@ export function createSupabaseConnector({ client, resources, authorize, audit })
   for (const [resourceName, config] of Object.entries(resources || {})) {
     const table = safeIdentifier(config.table);
     const idField = safeIdentifier(config.idField || "id");
-    const fields = config.fields.map(safeIdentifier);
-    const writable = (config.writableFields || []).map(safeIdentifier);
+    if (typeof config.siteField !== "string") throw new TypeError("siteField_required_for_tenant_isolation");
+    const siteField = safeIdentifier(config.siteField);
+    if (siteField === idField) throw new TypeError("site_field_cannot_be_id_field");
+    const fields = [...new Set([...config.fields.map(safeIdentifier), siteField])];
+    const writable = (config.writableFields || []).map(safeIdentifier).filter((field) => field !== siteField && field !== idField);
     const allowed = new Set(config.operations || ["list", "get"]);
     const prefix = `${resourceName}.`;
-    if (allowed.has("list")) operations[prefix + "list"] = async ({ input }) => {
+    if (allowed.has("list")) operations[prefix + "list"] = async ({ site, input }) => {
       const limit = Math.max(1, Math.min(Number.isInteger(input.limit) ? input.limit : 50, 100));
-      const { data, error } = await client.from(table).select(fields.join(",")).limit(limit);
+      const { data, error } = await client.from(table).select(fields.join(",")).eq(siteField, site.id).limit(limit);
       if (error) throw error; return data || [];
     };
-    if (allowed.has("get")) operations[prefix + "get"] = async ({ input }) => {
+    if (allowed.has("get")) operations[prefix + "get"] = async ({ site, input }) => {
       if (typeof input.id !== "string" || !input.id || input.id.length > 200) throw new TypeError("invalid_id");
-      const { data, error } = await client.from(table).select(fields.join(",")).eq(idField, input.id).maybeSingle();
+      const { data, error } = await client.from(table).select(fields.join(",")).eq(idField, input.id).eq(siteField, site.id).maybeSingle();
       if (error) throw error; return data;
     };
-    if (allowed.has("create")) operations[prefix + "create"] = async ({ input }) => {
-      const payload = pickAllowedFields(input, writable);
-      if (!Object.keys(payload).length) throw new TypeError("empty_write");
+    if (allowed.has("create")) operations[prefix + "create"] = async ({ site, input }) => {
+      const payload = { ...pickAllowedFields(input, writable), [siteField]: site.id };
+      if (!Object.keys(payload).some((key) => key !== siteField)) throw new TypeError("empty_write");
       const { data, error } = await client.from(table).insert(payload).select(fields.join(",")).single();
       if (error) throw error; return data;
     };
-    if (allowed.has("update")) operations[prefix + "update"] = async ({ input }) => {
+    if (allowed.has("update")) operations[prefix + "update"] = async ({ site, input }) => {
       if (typeof input.id !== "string" || !input.id || input.id.length > 200) throw new TypeError("invalid_id");
       const payload = pickAllowedFields(Object.fromEntries(Object.entries(input).filter(([k]) => k !== "id")), writable);
-      if (!Object.keys(payload).length) throw new TypeError("empty_write");
-      const { data, error } = await client.from(table).update(payload).eq(idField, input.id).select(fields.join(",")).maybeSingle();
+      if (!Object.keys(payload).some((key) => key !== siteField)) throw new TypeError("empty_write");
+      const { data, error } = await client.from(table).update(payload).eq(idField, input.id).eq(siteField, site.id).select(fields.join(",")).maybeSingle();
       if (error) throw error; return data;
     };
-    if (allowed.has("delete")) operations[prefix + "delete"] = async ({ input }) => {
+    if (allowed.has("delete")) operations[prefix + "delete"] = async ({ site, input }) => {
       if (typeof input.id !== "string" || !input.id || input.id.length > 200) throw new TypeError("invalid_id");
-      const { error } = await client.from(table).delete().eq(idField, input.id);
+      const { error } = await client.from(table).delete().eq(idField, input.id).eq(siteField, site.id);
       if (error) throw error; return { deleted: true };
     };
     for (const name of Object.keys(operations).filter((key) => key.startsWith(prefix))) {

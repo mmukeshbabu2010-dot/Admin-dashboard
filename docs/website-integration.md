@@ -22,7 +22,7 @@ Website owner's adapter (server)
 Website owner's existing backend
 ```
 
-The dashboard browser should call only the dashboard's same-origin API. The website adapter owns provider SDK clients and credentials, resolves the actor/site, authorizes every operation and exposes only configured capabilities. Do not make the browser call customer databases directly.
+The dashboard browser should call only the dashboard's same-origin API. The website adapter owns provider SDK clients and credentials, resolves the actor/site, authorizes every operation and exposes only configured capabilities. Supabase, Firebase and D1 resources must configure a siteField that stores the trusted site ID; all provider operations are filtered by it and create operations inject it from the resolved site. Do not make the browser call customer databases directly.
 
 ## 2. Reference provider drivers
 
@@ -69,8 +69,9 @@ const connector = createSupabaseConnector({
     pages: {
       table: "pages",
       idField: "id",
+      siteField: "site_id", // mandatory tenant partition column, populated by the trusted adapter
       fields: ["id", "title", "slug", "published"],
-      writableFields: ["title", "slug", "published"],
+      writableFields: ["title", "slug", "published"], // site_id is never writable by the caller
       operations: ["list", "get", "create", "update"]
     }
   },
@@ -127,3 +128,13 @@ See [`deployment-modes.md`](deployment-modes.md) for hosted versus self-hosted d
 ## Client platform support plan
 
 The first client targets are the responsive web app and a Windows desktop app for Windows 10 and Windows 11. Linux, macOS, Android and iOS are future targets. This does not change the integration model: every client uses the same authenticated dashboard API, while the website adapter and provider SDK remain in the website owner's trusted server environment. No client connects directly to the website database or stores provider credentials. Native packaging and platform compatibility have not yet been implemented or verified.
+
+## Planned onboarding and customer-owned deployments
+
+The product will offer a first-run choice between a managed hosted dashboard and Download & Self-Host. This is a planned flow, not a currently implemented deployment wizard.
+
+For self-hosting, the operator must configure their own hosting, database, authentication provider and server-side secrets. The source repository is reusable code; downloading or forking it does not automatically create a backend, provision a database, deploy an adapter or connect a website. Never ship maintainer credentials or silently point a fork at the maintainer's control plane.
+
+The hosted onboarding is expected to collect initial website intent and classify each site as portfolio, blog, e-commerce or custom. This selects a starting dashboard layout only. The adapter's actual capabilities and the signed-in user's permissions determine what can be viewed or edited.
+
+A website switcher with an accessible Add Website action will let users add sites after onboarding. Long-press can be an optional touch shortcut, but a visible menu/action must also work with keyboard and pointer input. Switching sites must preserve strict server-side site scoping and prevent stale data from the previous site appearing in the new context.

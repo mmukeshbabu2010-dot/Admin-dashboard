@@ -1,19 +1,50 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { readLimitedBody } from "../_shared/read-limited-body.mjs";
+import {
+  ACCESS_COOKIE,
+  REFRESH_COOKIE,
+  clearSessionCookieHeaders,
+  createCsrfToken,
+  readCookie,
+  sessionSetCookieHeaders,
+  verifyCsrfToken,
+} from "../_shared/session-cookies.mjs";
+import { createClient } from "@supabase/supabase-js";
 
-const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
-const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY");
-const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
+const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") || "";
+const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+const SESSION_SECRET = Deno.env.get("DASHBOARD_SESSION_SECRET") || "";
+const COOKIE_SAME_SITE = Deno.env.get("DASHBOARD_COOKIE_SAME_SITE") || "Lax";
 if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !SERVICE_ROLE_KEY) {
   throw new Error("Missing required Supabase Edge Function secrets");
 }
+if (new TextEncoder().encode(SESSION_SECRET).byteLength < 32) {
+  throw new Error("DASHBOARD_SESSION_SECRET must contain at least 32 bytes");
+}
+if (!["None", "Lax", "Strict"].includes(COOKIE_SAME_SITE)) {
+  throw new Error("DASHBOARD_COOKIE_SAME_SITE must be None, Lax or Strict");
+}
 const ALLOWED_ORIGINS = (Deno.env.get("DASHBOARD_ALLOWED_ORIGINS") || "")
   .split(",").map((value) => value.trim()).filter(Boolean);
+if (!ALLOWED_ORIGINS.length || ALLOWED_ORIGINS.some((value) => {
+  try {
+    const parsed = new URL(value);
+    return parsed.origin !== value || parsed.protocol !== "https:" || parsed.username || parsed.password;
+  } catch { return true; }
+})) {
+  throw new Error("DASHBOARD_ALLOWED_ORIGINS must contain exact HTTPS origins");
+}
 const service = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 const authClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  auth: { persistSession: false, autoRefreshToken: false },
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
 });
+function createRequestAuthClient() {
+  return createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+}
 
 class HttpError extends Error {
   status: number;
@@ -24,19 +55,83 @@ class HttpError extends Error {
     this.code = code;
   }
 }
-function json(status: number, body: unknown, origin: string | null = null) {
+function mapAuthError(error: unknown, invalidCode: string) {
+  const status = Number((error as { status?: number } | null)?.status || 0);
+  if ([400, 401, 403].includes(status)) return new HttpError(401, invalidCode);
+  if (status === 429) return new HttpError(429, "auth_rate_limited");
+  return new HttpError(503, "auth_service_unavailable");
+}
+function json(
+  status: number,
+  body: unknown,
+  origin: string | null = null,
+  options: { cookies?: string[]; csrfToken?: string } = {},
+) {
   const headers = new Headers({
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store, max-age=0",
+    "pragma": "no-cache",
     "x-content-type-options": "nosniff",
     "vary": "Origin",
   });
   if (origin && ALLOWED_ORIGINS.includes(origin)) {
     headers.set("access-control-allow-origin", origin);
-    headers.set("access-control-allow-headers", "authorization, apikey, content-type, x-client-info");
+    headers.set("access-control-allow-credentials", "true");
+    headers.set("access-control-allow-headers", "content-type, x-csrf-token");
     headers.set("access-control-allow-methods", "GET, POST, OPTIONS");
+    headers.set("access-control-expose-headers", "x-csrf-token");
   }
+  if (options.csrfToken) headers.set("x-csrf-token", options.csrfToken);
+  for (const cookie of options.cookies || []) headers.append("set-cookie", cookie);
   return new Response(status === 204 ? null : JSON.stringify(body), { status, headers });
+}
+function requireAllowedBrowserOrigin(request: Request) {
+  const origin = request.headers.get("origin");
+  if (!origin || !ALLOWED_ORIGINS.includes(origin)) throw new HttpError(403, "origin_not_allowed");
+}
+async function requireCsrf(request: Request, accessToken: string) {
+  requireAllowedBrowserOrigin(request);
+  const supplied = request.headers.get("x-csrf-token") || "";
+  if (!await verifyCsrfToken(accessToken, supplied, SESSION_SECRET)) {
+    throw new HttpError(403, "csrf_validation_failed");
+  }
+}
+async function cookieSession(request: Request, allowRefresh = false) {
+  const accessToken = readCookie(request, ACCESS_COOKIE);
+  const refreshToken = readCookie(request, REFRESH_COOKIE);
+  if (accessToken) {
+    try {
+      const { data, error } = await authClient.auth.getUser(accessToken);
+      if (!error && data.user) {
+        return { user: data.user, accessToken, cookies: [] as string[] };
+      }
+      if (error && ![400, 401, 403].includes(Number(error.status))) {
+        throw mapAuthError(error, "unauthenticated");
+      }
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      throw mapAuthError(error, "unauthenticated");
+    }
+  }
+  if (!allowRefresh || !refreshToken) throw new HttpError(401, "unauthenticated");
+  const requestAuth = createRequestAuthClient();
+  let refreshResult;
+  try {
+    refreshResult = await requestAuth.auth.refreshSession({ refresh_token: refreshToken });
+  } catch (error) {
+    throw mapAuthError(error, "unauthenticated");
+  }
+  const { data, error } = refreshResult;
+  if (error) throw mapAuthError(error, "unauthenticated");
+  if (!data.session || !data.user) throw new HttpError(401, "unauthenticated");
+  return {
+    user: data.user,
+    accessToken: data.session.access_token,
+    cookies: sessionSetCookieHeaders(data.session, COOKIE_SAME_SITE),
+  };
+}
+async function authenticate(request: Request) {
+  return await cookieSession(request, false);
 }
 function canonicalSiteUrl(input: unknown): { url: string; domain: string } {
   if (typeof input !== "string" || input.length > 2048) throw new HttpError(400, "invalid_site_url");
@@ -67,19 +162,13 @@ function parseTxt(data: string): string {
   return parts.map((part) => part.slice(1, -1).replace(/\\(["\\])/g, "$1")).join("");
 }
 async function readBody(request: Request) {
-  const length = Number(request.headers.get("content-length") || "0");
-  if (length > 8192) throw new HttpError(413, "request_too_large");
-  const raw = await request.text();
-  if (raw.length > 8192) throw new HttpError(413, "request_too_large");
+  let raw: string;
+  try { raw = await readLimitedBody(request, 8192); }
+  catch (error) {
+    if (error instanceof RangeError && error.message === "request_too_large") throw new HttpError(413, "request_too_large");
+    throw new HttpError(400, "invalid_body_encoding");
+  }
   try { return raw ? JSON.parse(raw) : {}; } catch { throw new HttpError(400, "invalid_json"); }
-}
-async function authenticate(request: Request) {
-  const header = request.headers.get("authorization") || "";
-  const match = header.match(/^Bearer\s+([A-Za-z0-9._~-]+)$/i);
-  if (!match) throw new HttpError(401, "unauthenticated");
-  const { data, error } = await authClient.auth.getUser(match[1]);
-  if (error || !data.user) throw new HttpError(401, "unauthenticated");
-  return data.user;
 }
 async function requireOrgRole(userId: string, organizationId: string, roles: string[]) {
   const { data, error } = await service.from("organization_memberships")
@@ -105,10 +194,75 @@ Deno.serve(async (request: Request) => {
   const origin = request.headers.get("origin");
   if (origin && !ALLOWED_ORIGINS.includes(origin)) return json(403, { error: "origin_not_allowed" });
   if (request.method === "OPTIONS") return json(204, {}, origin);
+  if (!["GET", "POST"].includes(request.method)) return json(405, { error: "method_not_allowed" }, origin);
   try {
-    const user = await authenticate(request);
     const url = new URL(request.url);
     const path = url.pathname.replace(/^\/functions\/v1\/dashboard-api/, "") || "/";
+
+    // Gateway JWT verification is disabled so cookie-only login can reach this
+    // function. Every non-login route is authenticated here before dispatch.
+    if (request.method === "POST" && path === "/auth/login") {
+      requireAllowedBrowserOrigin(request);
+      const body = await readBody(request);
+      const email = typeof body?.email === "string" ? body.email.trim() : "";
+      const password = typeof body?.password === "string" ? body.password : "";
+      if (!email || email.length > 320 || !password || password.length > 1024) {
+        throw new HttpError(400, "invalid_credentials");
+      }
+      const requestAuth = createRequestAuthClient();
+      let signInResult;
+      try {
+        signInResult = await requestAuth.auth.signInWithPassword({ email, password });
+      } catch (error) {
+        throw mapAuthError(error, "invalid_credentials");
+      }
+      const { data, error } = signInResult;
+      if (error) throw mapAuthError(error, "invalid_credentials");
+      if (!data.session || !data.user) throw new HttpError(401, "invalid_credentials");
+      const csrfToken = await createCsrfToken(data.session.access_token, SESSION_SECRET);
+      return json(200, {
+        authenticated: true,
+        user: { id: data.user.id, email: data.user.email || null },
+        csrfToken,
+      }, origin, {
+        cookies: sessionSetCookieHeaders(data.session, COOKIE_SAME_SITE),
+        csrfToken,
+      });
+    }
+
+    if (request.method === "GET" && path === "/auth/session") {
+      try {
+        const session = await cookieSession(request, true);
+        const csrfToken = await createCsrfToken(session.accessToken, SESSION_SECRET);
+        return json(200, {
+          authenticated: true,
+          user: { id: session.user.id, email: session.user.email || null },
+          csrfToken,
+        }, origin, { cookies: session.cookies, csrfToken });
+      } catch (error) {
+        if (error instanceof HttpError && error.status === 401) {
+          return json(401, { error: "unauthenticated" }, origin, {
+            cookies: clearSessionCookieHeaders(COOKIE_SAME_SITE),
+          });
+        }
+        throw error;
+      }
+    }
+
+    const session = await authenticate(request);
+    if (request.method !== "GET") await requireCsrf(request, session.accessToken);
+    const user = session.user;
+
+    if (request.method === "POST" && path === "/auth/logout") {
+      const { error } = await service.auth.admin.signOut(session.accessToken, "local");
+      if (error) {
+        console.error("dashboard_auth_logout_revoke_failed", error.name || "AuthError");
+        return json(502, { error: "logout_revoke_failed" }, origin);
+      }
+      return json(200, { loggedOut: true }, origin, {
+        cookies: clearSessionCookieHeaders(COOKIE_SAME_SITE),
+      });
+    }
 
     if (request.method === "GET" && path === "/organizations") {
       const { data: memberships, error: membershipError } = await service.from("organization_memberships")

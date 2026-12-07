@@ -89,3 +89,11 @@ Do not treat DNS verification or the existence of these primitives as a live ada
 ## Client platform boundary
 
 The adapter protocol is independent of client OS. Web and the planned Windows 10/11 desktop client communicate with the dashboard server; only the trusted dashboard server may sign outbound adapter requests. Future Linux, macOS, Android and iOS clients must not implement or hold adapter signing keys. Never expose privileged signing capability to a client bundle.
+
+## Multi-user and multi-site identity binding
+
+The planned onboarding and website switcher do not change the signed-adapter trust model. A dashboard session authenticates a user to the dashboard; it does not by itself prove site ownership or authorize every operation.
+
+For each signed request, the receiving adapter must bind the verified dashboard service identity, authenticated actor, trusted site/installation identity, timestamp, nonce, and exact operation. The site ID must come from trusted server-side pairing/registry context and must be checked against the adapter's own installation. Never accept a different site ID, actor ID, role or capability from untrusted content.
+
+Website-type presets (blog, portfolio, e-commerce, custom) are presentation metadata. The adapter's explicit capability map and the actor's operation-level authorization remain authoritative.
