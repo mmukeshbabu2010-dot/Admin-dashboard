@@ -118,3 +118,12 @@ See [`../supabase/README.md`](../supabase/README.md).
 - The local browser registry is metadata only; adding a website does not install an adapter or connect a backend.
 
 Do not place real provider credentials in the static preview. The product is not production-ready.
+
+
+## Deployment and provider configuration
+
+See [`deployment-modes.md`](deployment-modes.md) for hosted versus self-hosted deployment, independent dashboard authentication/control-plane provider selection, environment variables and server-only secret boundaries. These configuration contracts do not yet provide a production HTTP runtime or persistent session lifecycle.
+
+## Client platform support plan
+
+The first client targets are the responsive web app and a Windows desktop app for Windows 10 and Windows 11. Linux, macOS, Android and iOS are future targets. This does not change the integration model: every client uses the same authenticated dashboard API, while the website adapter and provider SDK remain in the website owner's trusted server environment. No client connects directly to the website database or stores provider credentials. Native packaging and platform compatibility have not yet been implemented or verified.

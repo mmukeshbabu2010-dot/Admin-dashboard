@@ -85,3 +85,7 @@ Not implemented:
 - Live Supabase/provider integration tests and cross-site end-to-end tests.
 
 Do not treat DNS verification or the existence of these primitives as a live adapter connection. No production pairing or website management is enabled by this design alone.
+
+## Client platform boundary
+
+The adapter protocol is independent of client OS. Web and the planned Windows 10/11 desktop client communicate with the dashboard server; only the trusted dashboard server may sign outbound adapter requests. Future Linux, macOS, Android and iOS clients must not implement or hold adapter signing keys. Never expose privileged signing capability to a client bundle.

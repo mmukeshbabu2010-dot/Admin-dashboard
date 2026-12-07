@@ -30,6 +30,14 @@
 
 The read-only Node adapter example requires an injected `verifyRequest` callback and checks the verified site/actor before resolving the site and authorizing `capabilities.read` or `health.read`.
 
+### Self-hosted dashboard API runtime
+
+The Node backend now provides server-only provider loading, a PostgreSQL-backed identity/session provider and workspace/site control plane. The built-in first-owner bootstrap is one-time and token-protected; passwords use scrypt; sessions are persisted, signed and issued in HttpOnly/SameSite cookies (Secure in production), with expiry, renewal and revocation handling. Mutating requests require an exact configured Origin, credentialed CORS headers are emitted only from configured allowlist entries, JSON bodies are bounded, authentication attempts are rate-limited in-process, and unexpected errors are returned generically.
+
+The permission evaluator enforces active workspace/site memberships, selected-site scope, a finite supported action catalog (including when wildcard grants are used), owner-only resources and fail-closed handling for malformed stored policies. Empty site policies inherit workspace custom grants; explicit site policies can narrow those grants. Site listings use the same site-level authorization checks as site-scoped operations.
+
+These controls have automated unit/route regression coverage and Node 20/22 CI. They have not yet been exercised against a live PostgreSQL server or real remote TLS endpoint, and the static dashboard UI is not connected to this runtime.
+
 ### Credential encryption primitive
 
 `security/credential-encryption.mjs` implements AES-256-GCM envelope encryption with a fresh 96-bit IV, authentication tag and additional authenticated data bound to site ID, adapter key ID and KEK version. The KEK must be provided by server-side secret storage. The primitive is independently tested but is not connected to a key database or live pairing flow.
@@ -52,7 +60,7 @@ Do not connect production provider credentials or real customer sites to the sta
 
 ## 4. Not yet implemented / not proven
 
-- Production dashboard authentication/session lifecycle and persistent per-user site registry.
+- Live PostgreSQL integration, real remote TLS certificate verification, backup/restore and production deployment exercises for the new self-hosted authentication/session and registry runtime.
 - One-time adapter bootstrap pairing, installation identity, owner-confirmed fingerprint and proof-of-possession.
 - Service-role-only storage for pairing sessions and encrypted per-site adapter key envelopes.
 - Control-plane outbound signer and live adapter transport.
@@ -82,3 +90,7 @@ Do not connect production provider credentials or real customer sites to the sta
 A passing unit test or a visible provider choice does not make the platform production-safe. Until the missing control-plane and adapter lifecycle pieces are integrated and independently tested, the repository is a prototype/reference foundation, not a live website-management service.
 
 See [`key-provisioning-design.md`](key-provisioning-design.md), [`signed-request-protocol.md`](signed-request-protocol.md) and [`signed-adapter-protocol.md`](signed-adapter-protocol.md).
+
+## Client platform security boundary
+
+The current client targets are the web application and planned Windows 10/11 desktop application. Linux, macOS, Android and iOS are future targets. Treat every client as untrusted: authentication, authorization, tenant isolation, audit and provider-secret access remain server-enforced. Never package service credentials, database URLs, adapter signing keys or bootstrap tokens in web assets, desktop binaries, mobile packages or client logs. A native wrapper does not create a trusted security boundary. Use platform secure storage only for user-scoped session material where appropriate; privileged provider credentials stay exclusively on the server.

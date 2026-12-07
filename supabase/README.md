@@ -62,3 +62,10 @@ Before deleting an Auth user through the Supabase Admin API, call `prepare_user_
 ## Validation warning
 
 The repository includes static contract tests for migration expectations, but these do not execute PostgreSQL or validate RLS against a live Supabase project. Deploy first to a disposable project and test Auth, RLS, pairing concurrency, audit visibility and offboarding before considering production use.
+
+
+For the broader hosted/self-hosted deployment model and custom provider boundaries, see [`../docs/deployment-modes.md`](../docs/deployment-modes.md).
+
+## Client platform boundary
+
+The optional Supabase control-plane reference is independent of client packaging. Initial client targets are web and Windows 10/11; Linux, macOS, Android and iOS are future targets. Clients authenticate through the selected dashboard server/control-plane integration and must never embed the Supabase service-role key. This folder is not a native-app backend SDK and does not couple all customer websites to Supabase.
