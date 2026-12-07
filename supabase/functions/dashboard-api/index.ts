@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { readJsonBody } from "./read-body.mjs";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY");
@@ -67,11 +68,7 @@ function parseTxt(data: string): string {
   return parts.map((part) => part.slice(1, -1).replace(/\\(["\\])/g, "$1")).join("");
 }
 async function readBody(request: Request) {
-  const length = Number(request.headers.get("content-length") || "0");
-  if (length > 8192) throw new HttpError(413, "request_too_large");
-  const raw = await request.text();
-  if (raw.length > 8192) throw new HttpError(413, "request_too_large");
-  try { return raw ? JSON.parse(raw) : {}; } catch { throw new HttpError(400, "invalid_json"); }
+  return readJsonBody(request, (status, code) => new HttpError(status, code));
 }
 async function authenticate(request: Request) {
   const header = request.headers.get("authorization") || "";
