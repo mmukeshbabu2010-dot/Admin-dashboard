@@ -65,6 +65,9 @@ The DNS TXT challenge in the existing Supabase control plane proves domain owner
 
 This repository currently contains the tested AES-256-GCM encryption/decryption primitive and the signed-request primitive. It does not yet contain the pairing endpoints, key tables/RPCs, production KEK secret, bootstrap client, control-plane signing integration or live Supabase tests. Do not deploy this design as a live connection until those parts are implemented and verified together.
 
+## Client platform implications
+
+Key provisioning is a server-to-server trust concern, not a desktop/mobile client feature. Web and the planned Windows 10/11 desktop client must never receive per-site adapter secrets or signing keys. Future Linux, macOS, Android and iOS clients follow the same rule. Signing and key lookup remain on the trusted dashboard server; clients call the authenticated dashboard API only.
 
 ## Deployment ownership and onboarding boundary
 

@@ -29,6 +29,9 @@ These are reference drivers, not hosted integrations, provider OAuth flows or on
 
 See [`../../docs/website-integration.md`](../../docs/website-integration.md) for the integration architecture and [`../../docs/security-model.md`](../../docs/security-model.md) for production requirements.
 
+## Client platform boundary
+
+Provider drivers are server-side modules and independent of client platform. The current client targets are web and Windows 10/11; Linux, macOS, Android and iOS are future targets. Every client calls the authenticated dashboard API. Never bundle provider admin credentials or connect a desktop/mobile client directly to a customer's database.
 
 ## Required per-site data partition
 
