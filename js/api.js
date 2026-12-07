@@ -179,7 +179,9 @@
       const response = await fetch(url, {
         method: method,
         headers: this.headers(),
-        body: options.body === undefined ? undefined : JSON.stringify(options.body)
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        // Never forward dashboard credentials through an HTTP redirect.
+        redirect: "error"
       });
 
       const text = await response.text();
