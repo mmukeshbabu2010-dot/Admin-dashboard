@@ -261,7 +261,7 @@ For merged `main` after PR #7 and PR #8 (2026-12-06):
 - No browser/device, Mobile Agent Testers, live Supabase, live provider or production deployment tests were performed. Mobile Agent Testers documentation was checked; its web workflow requires a configured compatible model credential, which was not available in this run.
 
 
-For `foundation/deployment-auth-abstraction`, the original configuration/provider tests plus the new database-focused tests are tracked separately. The latest PostgreSQL slice passed 7 focused Node tests and 4 `node --check` checks. The full existing suite, live PostgreSQL integration, browser/device tests and production deployment tests have not yet been run on this branch.
+For `foundation/deployment-auth-abstraction` (2026-12-07), `node --test tests/*.mjs` passed **104 tests, 0 failed**. All **21** commands in the package-defined syntax-check script passed via direct `node --check`. `npm` was unavailable, so npm scripts were not invoked as npm commands. The PostgreSQL adapter tests use an injected fake Pool; live PostgreSQL/TLS integration, backup/restore, cross-tenant database integration, browser/device tests and production deployment tests remain unverified.
 
 ## 8. Engineering and documentation workflow
 
