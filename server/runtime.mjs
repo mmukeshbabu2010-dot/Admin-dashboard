@@ -221,20 +221,22 @@ export async function createDashboardRuntime({
 
   const server = createServer(async (request, response) => {
     const origin = request.headers.origin;
-    const allowedOrigin = origin
-      ? config.allowedOrigins.find((configuredOrigin) => configuredOrigin === origin)
-      : null;
-    if (origin && !allowedOrigin) return json(response, 403, { error: "origin_not_allowed" });
-    if (allowedOrigin) {
-      response.setHeader("access-control-allow-origin", allowedOrigin);
-      response.setHeader("access-control-allow-credentials", "true");
-      response.setHeader("vary", "Origin");
+    let originAllowed = !origin;
+    if (origin) {
+      for (const configuredOrigin of config.allowedOrigins) {
+        if (origin === configuredOrigin) {
+          originAllowed = true;
+          response.setHeader("access-control-allow-origin", configuredOrigin);
+          response.setHeader("access-control-allow-credentials", "true");
+          response.setHeader("vary", "Origin");
+          break;
+        }
+      }
     }
+    if (!originAllowed) return json(response, 403, { error: "origin_not_allowed" });
     if (request.method === "OPTIONS") {
-      if (!allowedOrigin) return json(response, 403, { error: "origin_required" });
+      if (!origin) return json(response, 403, { error: "origin_required" });
       response.writeHead(204, {
-        "access-control-allow-origin": allowedOrigin,
-        "access-control-allow-credentials": "true",
         "access-control-allow-methods": "GET, POST, OPTIONS",
         "access-control-allow-headers": "content-type",
         "access-control-max-age": "600",
