@@ -1,6 +1,6 @@
 # Deployment Modes and Provider Configuration
 
-**Status: partial backend foundation.** Server configuration and provider contracts exist. The first direct PostgreSQL database adapter and provider-neutral control-plane schema are implemented with focused unit tests. The HTTP runtime, live database integration, persistent sessions, complete control-plane service and production deployment remain outstanding.
+**Status: partial backend foundation.** Server configuration validates hosted/self-hosted modes, independent identity/control-plane providers and owner database settings. The first direct PostgreSQL adapter and provider-neutral control-plane schema have focused unit coverage. HTTP runtime wiring, live database integration, persistent sessions, the complete control-plane service and production deployment remain outstanding.
 
 ## Deployment choices
 
@@ -19,7 +19,18 @@ The first direct database adapter is PostgreSQL. It accepts the owner's server-s
 
 The PostgreSQL adapter includes URL validation, a health check, parameterized query access for trusted server modules, transaction handling, an advisory-lock-protected migration runner with per-migration transactions, and pool shutdown. Remote production connections require TLS certificate verification. The provider-neutral starter schema stores workspace/site metadata and audit events; user IDs are opaque subjects from the independently selected identity provider.
 
-**Important limitation:** this is a unit-tested adapter slice, not a live database deployment. A real PostgreSQL server, live TLS certificate, connection pooling under load, backup/restore and cross-tenant integration tests have not yet been verified.
+### Database environment settings
+
+- `DASHBOARD_DATABASE_PROVIDER=postgres`: use the owner's PostgreSQL server and set `DASHBOARD_DATABASE_URL` in the server environment/secret manager.
+- `DASHBOARD_DATABASE_SSL=verify-full`: required for remote production PostgreSQL. `disable` is intended only for local development.
+- `DASHBOARD_DATABASE_POOL_MAX`: optional pool size from 1 to 50 (default 10).
+- `DASHBOARD_DATABASE_CONNECTION_TIMEOUT_MS`: optional connection timeout from 1000 to 30000 ms (default 5000).
+- `DASHBOARD_DATABASE_PROVIDER=custom`: load the owner-supplied `DASHBOARD_DATABASE_ADAPTER_MODULE`.
+- `DASHBOARD_DATABASE_PROVIDER=managed`: use only with the optional Supabase control-plane provider; it is not the self-hosted owner's direct database adapter.
+
+The connection URL is returned only in the server configuration object. It must never be copied into browser configuration, logs, source control or user-facing error messages. Never accept a database URL supplied by a browser request.
+
+**Important limitation:** this is a unit-tested adapter/configuration slice, not a live database deployment. A real PostgreSQL server, live TLS certificate, connection pooling under load, backup/restore and cross-tenant integration tests have not yet been verified.
 
 ## Independent provider choices
 

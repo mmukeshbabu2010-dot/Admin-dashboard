@@ -133,6 +133,7 @@ The `foundation/deployment-auth-abstraction` branch adds:
 
 - `server/config.mjs`: server-only validation for hosted/self-hosted deployment mode, public/allowed origins, session-secret strength, and independent identity/control-plane provider selection.
 - `server/provider-contracts.mjs`: explicit method contracts for injected identity and workspace/site control-plane adapters.
+- `server/config.mjs`: server-only validation for deployment mode, origins, session secrets, identity/control-plane providers, and owner database provider/URL/TLS/pool settings.
 - `server/database-contracts.mjs` and `server/providers/postgres.mjs`: a dedicated dashboard database contract and an injected-Pool PostgreSQL adapter with URL validation, health checks, transactions, migration locking and pool shutdown.
 - `server/migrations/202612070001_dashboard_control_plane.sql`: provider-neutral starter schema for workspaces, memberships, sites and audit events; user IDs are opaque identity-provider subjects, not Supabase Auth foreign keys.
 - `.env.example` and `docs/deployment-modes.md`: owner-controlled configuration and deployment guidance.
@@ -172,6 +173,7 @@ This milestone must be completed and tested before building the first-run onboar
 - [ ] Add the actual server bootstrap and safe runtime loading of configured providers.
 - [x] Define a dedicated dashboard control-plane database contract, separate from website content adapters.
 - [x] Implement the first PostgreSQL adapter slice: server-side connection-string validation, health check, transaction helper, migration ledger/lock and provider-neutral starter schema (focused unit tests only; no live PostgreSQL verification yet).
+- [x] Validate owner database provider selection, PostgreSQL URL/database name, TLS policy, pool size and connection timeout in server-only configuration.
 - [ ] Wire the PostgreSQL adapter into the server runtime and prove a clean self-hosted install against an owner-managed database. Add MySQL/MariaDB/SQLite only through separately tested adapters.
 - [ ] Keep Supabase as an optional control-plane provider; do not require the maintainer's project, credentials, server or quota.
 - [ ] Verify live server-side database connections, migrations, safe failure handling and remote production TLS in deployment/integration tests.
@@ -261,7 +263,7 @@ For merged `main` after PR #7 and PR #8 (2026-12-06):
 - No browser/device, Mobile Agent Testers, live Supabase, live provider or production deployment tests were performed. Mobile Agent Testers documentation was checked; its web workflow requires a configured compatible model credential, which was not available in this run.
 
 
-For `foundation/deployment-auth-abstraction` (2026-12-07), `node --test tests/*.mjs` passed **104 tests, 0 failed**. All **21** commands in the package-defined syntax-check script passed via direct `node --check`. `npm` was unavailable, so npm scripts were not invoked as npm commands. The PostgreSQL adapter tests use an injected fake Pool; live PostgreSQL/TLS integration, backup/restore, cross-tenant database integration, browser/device tests and production deployment tests remain unverified.
+For `foundation/deployment-auth-abstraction` (2026-12-07), `node --test tests/*.mjs` passed **108 tests, 0 failed**. All **21** commands in the package-defined syntax-check script passed via direct `node --check`. `npm` was unavailable, so npm scripts were not invoked as npm commands. The PostgreSQL adapter tests use an injected fake Pool; live PostgreSQL/TLS integration, backup/restore, cross-tenant database integration, browser/device tests and production deployment tests remain unverified.
 
 ## 8. Engineering and documentation workflow
 
