@@ -2,7 +2,7 @@
 
 This folder contains one optional implementation for **dashboard identity and workspace/site metadata**. It is not a mandatory backend for the Universal Admin Dashboard and is not the data backend for every customer website. A customer site may independently use Supabase, Firebase, Cloudflare or a custom/self-hosted backend.
 
-**Status:** reference migration and Edge Function code exist, but they have not been deployed/tested against a live Supabase project and are not connected to the static dashboard UI. The current API does not provision adapter keys or connect live site operations.
+**Status:** the reference now includes a cookie-backed Supabase Auth session lifecycle and browser CSRF protection. It has not been deployed/tested against a live Supabase project. The static dashboard can call the auth routes when configured, but the API still does not provision adapter keys or connect generic live site CRUD operations.
 
 ## What the reference includes
 
@@ -28,17 +28,43 @@ The migration backfills a starter workspace for existing Auth users without one.
 
 1. Link the repository: `supabase link --project-ref YOUR_PROJECT_REF`.
 2. Apply the schema: `supabase db push`.
-3. Configure the exact allowed dashboard origin:
+3. Configure the exact allowed dashboard origin (origin only; no path or trailing slash), a strong server-only CSRF signing secret, and the cookie policy:
 
    ```sh
    supabase secrets set DASHBOARD_ALLOWED_ORIGINS="https://your-dashboard.example"
+   supabase secrets set DASHBOARD_SESSION_SECRET="$(openssl rand -hex 32)"
+   supabase secrets set DASHBOARD_COOKIE_SAME_SITE="None"
    ```
 
+   Keep the generated session secret in the Supabase secret store only. Do not commit it or place it in dashboard configuration. Use `DASHBOARD_COOKIE_SAME_SITE=Lax` when the dashboard and API are served from the same site. For cross-site requests use `None`; the implementation adds `Secure; Partitioned` (CHIPS) automatically. Partitioned-cookie support varies by browser, so a same-site deployment remains the reliable cross-browser option.
 4. Deploy the function: `supabase functions deploy dashboard-api`.
-5. Configure Auth confirmation and redirect URLs.
-6. Use the Supabase Auth access token for this optional control-plane API.
+5. Configure Supabase Auth email/password settings and the project's allowed sign-in policies. Existing Supabase Auth users can sign in; this reference does not add a public sign-up route. Password validation and Auth-level sign-in rate limits are handled by Supabase Auth.
+6. Configure `js/config.js` with the function URL, exact allowed hostname, and cookie credentials:
 
-Never commit or expose the service-role key. It is not a customer-site provider key and must remain server-side.
+   ```js
+   api: {
+     baseUrl: "https://YOUR_PROJECT_REF.supabase.co/functions/v1/dashboard-api",
+     allowedHosts: ["YOUR_PROJECT_REF.supabase.co"],
+     auth: { type: "cookie", credentials: "include" }
+   }
+   ```
+
+   Replace the example project reference and origin with the values for your own deployment. The Supabase project URL and publishable/anon key are not service secrets, but the service-role key and `DASHBOARD_SESSION_SECRET` must never reach the browser.
+7. Deploy the dashboard with a CSP `connect-src` that permits the exact Supabase project origin. The browser uses credentialed fetch requests and never reads the `Set-Cookie` response header.
+
+Never commit or expose the service-role key or `DASHBOARD_SESSION_SECRET`. They are server-only. `verify_jwt = false` is required so the unauthenticated login route can reach the function; this makes the function publicly reachable at the gateway. The handler therefore authenticates every route except login and OPTIONS itself, validates the exact browser Origin, and requires a session-bound CSRF token for every POST route. Do not add an unprotected route without an explicit review.
+
+## Cookie session API
+
+- `POST /auth/login` — validates email/password with Supabase Auth and sets host-only `Secure; HttpOnly; SameSite` access and refresh cookies. Credentials are sent only over HTTPS and are not returned in the response body.
+- `GET /auth/session` — validates the access cookie, rotates the session with the refresh cookie when needed, and returns a session-bound CSRF token in the response body/header. The access cookie follows the Supabase access-token expiry (capped at 24 hours); the refresh cookie has a 30-day rolling browser lifetime and is renewed when the session refreshes.
+- `POST /auth/logout` — requires the CSRF token, revokes only the current Supabase session (`local` scope), and expires both cookies. An already-issued access JWT remains valid until its configured expiry; the revoked refresh token cannot mint another session.
+- Every other API route requires a valid cookie session. Every POST route requires an exact allowlisted Origin and a valid HMAC-bound `X-CSRF-Token`.
+- Cookies are host-only `__Host-` cookies with `Path=/`; no `Domain` attribute is set. The default `SameSite=Lax` is for first-party/same-site deployments. Cross-site deployments must opt into `SameSite=None; Secure; Partitioned` (CHIPS).
+
+### Browser privacy limitation
+
+When the dashboard and Supabase API are on different sites (for example, a GitHub Pages origin calling a `*.supabase.co` API), the cookies are third-party cookies. Unpartitioned third-party cookies are blocked by many browsers and privacy settings. For cross-site deployments this reference uses `SameSite=None; Secure; Partitioned` (CHIPS), which isolates cookie state per top-level site but is not supported uniformly. The login flow immediately verifies that the browser retained the cookies and shows an actionable error if it did not. Logout expires only the two dashboard cookies instead of sending broad `Clear-Site-Data: "cookies"`, which could clear unrelated sessions on the shared Supabase origin. For dependable cross-browser production sign-in, serve the dashboard and API under the same registrable site (for example, an app domain and an API subdomain) or put the API behind a same-origin backend-for-frontend. Use `SameSite=Lax` for a same-site deployment.
 
 ## Current API surface
 
@@ -49,7 +75,7 @@ Never commit or expose the service-role key. It is not a customer-site provider 
 - `GET /sites/:siteId/capabilities` — currently reports no configured adapter and no capabilities.
 - `GET /sites/:siteId/health` — currently reports registration/verification state, not live adapter health.
 
-The API does not currently expose production adapter bootstrap, key activation, proof-of-possession, outbound signing or generic CRUD operations.
+The API does not currently expose production adapter bootstrap, key activation, proof-of-possession, outbound signing or generic CRUD operations. The cookie-authenticated control-plane API is not a generic content-management API.
 
 ## Registry boundary
 
@@ -61,4 +87,4 @@ Before deleting an Auth user through the Supabase Admin API, call `prepare_user_
 
 ## Validation warning
 
-The repository includes static contract tests for migration expectations, but these do not execute PostgreSQL or validate RLS against a live Supabase project. Deploy first to a disposable project and test Auth, RLS, pairing concurrency, audit visibility and offboarding before considering production use.
+The Deno import map and lockfile for the Edge Function live in `supabase/functions/deno.json` and `supabase/functions/deno.lock`. Validate the function with `deno check --config supabase/functions/deno.json supabase/functions/dashboard-api/index.ts` and `deno lint --config supabase/functions/deno.json supabase/functions/dashboard-api/index.ts supabase/functions/_shared/session-cookies.mjs` before deployment. The repository includes static contract tests for migration expectations, but these do not execute PostgreSQL or validate RLS against a live Supabase project. Deploy first to a disposable project and test Auth, RLS, pairing concurrency, audit visibility and offboarding before considering production use.

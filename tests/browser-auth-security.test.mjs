@@ -12,6 +12,10 @@ test("live browser auth does not persist or render bearer/API-key tokens", () =>
   assert.doesNotMatch(api, /sessionStorage\.setItem|localStorage\.setItem\(API\.auth\.tokenKey/);
   assert.doesNotMatch(app, /token-input|save-token|clear-token/);
   assert.match(config, /type: "cookie"/);
+  assert.match(api, /X-CSRF-Token/);
+  assert.match(api, /restoreSession: function/);
+  assert.match(app, /Api\.restoreSession\(\)/);
+  assert.match(app, /admin\.signOut|logout/);
 });
 
 test("authenticated browser requests validate HTTPS host and reject redirects", () => {

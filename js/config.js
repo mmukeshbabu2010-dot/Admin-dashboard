@@ -57,6 +57,7 @@ window.ADMIN_CONFIG = {
       remove: "/{resource}/{id}",
       login:  "/auth/login",
       logout: "/auth/logout",
+      session: "/auth/session",
       site:   "/site/settings"
     }
   },

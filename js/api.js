@@ -39,6 +39,8 @@
   function writeJSON(key, value) { writeRaw(key, JSON.stringify(value)); }
 
   let demoDB = readJSON(DEMO_KEY, null) || clone(SAMPLE);
+  let csrfToken = "";
+  let sessionRestorePromise = null;
 
   function nextId(rows, idKey) {
     const numbers = rows
@@ -113,11 +115,29 @@
 
     token: function () { return ""; },
     setToken: function () { throw new Error("Browser-managed API tokens are disabled. Configure HttpOnly cookie authentication on your backend."); },
-    clearToken: function () {},
+    clearToken: function () { csrfToken = ""; },
 
-    logout: function () {
-      if (this.isDemo() || API.auth.type === "none") return Promise.resolve();
-      return this.req("POST", API.endpoints.logout || "/auth/logout", { body: {} });
+    restoreSession: function () {
+      if (this.isDemo() || API.auth.type !== "cookie") return Promise.resolve(!this.authRequired());
+      if (sessionRestorePromise) return sessionRestorePromise;
+      sessionRestorePromise = (async () => {
+        try {
+          const result = await this.req("GET", API.endpoints.session || "/auth/session", { skipSessionRestore: true });
+          csrfToken = result && typeof result.csrfToken === "string" ? result.csrfToken : "";
+          return !!(result && result.authenticated && csrfToken);
+        } catch (error) {
+          csrfToken = "";
+          if (error && error.status === 401) return false;
+          throw error;
+        }
+      })();
+      return sessionRestorePromise.finally(() => { sessionRestorePromise = null; });
+    },
+
+    logout: async function () {
+      if (this.isDemo() || API.auth.type === "none") return;
+      await this.req("POST", API.endpoints.logout || "/auth/logout", { body: {} });
+      csrfToken = "";
     },
 
     resetDemo: function () { Demo.reset(); },
@@ -164,10 +184,14 @@
       return target.toString();
     },
 
-    headers: function () {
-      const headers = { "Content-Type": "application/json", Accept: "application/json" };
+    headers: function (method, hasBody) {
+      const headers = { Accept: "application/json" };
+      if (hasBody !== false) headers["Content-Type"] = "application/json";
       if (!["none", "cookie"].includes(API.auth.type)) {
         throw new Error("Only server-managed HttpOnly cookie authentication is supported in live mode.");
+      }
+      if (API.auth.type === "cookie" && !["GET", "HEAD", "OPTIONS"].includes(String(method || "GET").toUpperCase()) && csrfToken) {
+        headers["X-CSRF-Token"] = csrfToken;
       }
       return headers;
     },
@@ -191,21 +215,34 @@
 
       const response = await fetch(url, {
         method: method,
-        headers: this.headers(),
+        headers: this.headers(method, options.body !== undefined),
         credentials: API.auth.type === "cookie" ? (API.auth.credentials || "include") : "omit",
         redirect: "error",
         body: options.body === undefined ? undefined : JSON.stringify(options.body)
       });
 
+      const responseCsrf = response.headers && response.headers.get("x-csrf-token");
+      if (responseCsrf) csrfToken = responseCsrf;
       const text = await response.text();
       let data = null;
       try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
 
       if (!response.ok) {
+        const isAuthBootstrap = path === (API.endpoints.login || "/auth/login") ||
+          path === (API.endpoints.session || "/auth/session");
+        const csrfRejected = response.status === 403 && data && data.error === "csrf_validation_failed";
+        if ((response.status === 401 || csrfRejected) && API.auth.type === "cookie" && !options.skipSessionRestore &&
+            !options._sessionRetry && !isAuthBootstrap) {
+          const restored = await this.restoreSession();
+          if (restored) return this.req(method, path, Object.assign({}, options, { _sessionRetry: true }));
+        }
         const detail = data && (data.message || data.error || data.detail);
         const message = typeof detail === "string" ? detail : response.status + " " + response.statusText;
-        throw new Error(message);
+        const failure = new Error(message);
+        failure.status = response.status;
+        throw failure;
       }
+      if (data && typeof data.csrfToken === "string") csrfToken = data.csrfToken;
       return data;
     },
 
@@ -233,7 +270,12 @@
     login: async function (email, password) {
       if (this.isDemo()) return true;
       if (API.auth.type !== "cookie") throw new Error("Configure HttpOnly cookie authentication on your backend before enabling live mode.");
-      await this.req("POST", API.endpoints.login, { body: { email: email, password: password } });
+      csrfToken = "";
+      const result = await this.req("POST", API.endpoints.login || "/auth/login", { body: { email: email, password: password } });
+      if (!result || !result.authenticated || !csrfToken) throw new Error("The server did not establish a secure dashboard session.");
+      if (!await this.restoreSession()) {
+        throw new Error("The browser did not retain the secure session cookies. Use a same-site dashboard and API deployment or allow cookies for this site.");
+      }
       return true;
     },
 

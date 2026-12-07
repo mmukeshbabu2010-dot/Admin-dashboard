@@ -941,19 +941,28 @@
     }
     if (act === "logout") {
       event.preventDefault();
-      Api.logout().catch((error) => toast(error.message || "Server logout failed", "error"));
-      state.authed = SETTINGS.demoMode ? false : !Api.authRequired();
-      state.cache = {};
-      state.errors = {};
-      state.totals = {};
-      state.serverPaged = {};
-      state.requestIds = {};
-      state.view = "overview";
-      state.resource = null;
-      state.q = "";
-      state.page = 1;
-      renderApp();
-      if (state.authed) loadCurrent();
+      const finishLogout = () => {
+        state.authed = SETTINGS.demoMode ? false : !Api.authRequired();
+        state.cache = {};
+        state.errors = {};
+        state.totals = {};
+        state.serverPaged = {};
+        state.requestIds = {};
+        state.view = "overview";
+        state.resource = null;
+        state.q = "";
+        state.page = 1;
+        renderApp();
+        if (state.authed) loadCurrent();
+      };
+      Api.logout().then(finishLogout).catch((error) => {
+        if (error && error.status === 401) {
+          Api.clearToken();
+          finishLogout();
+          return;
+        }
+        toast(error.message || "Server logout failed. Your session is still active; please retry.", "error");
+      });
       return;
     }
     if (act === "close") { closeModal(); return; }
@@ -1201,5 +1210,17 @@
   applySiteOverrides();
   applyTheme();
   renderApp();
-  if (state.authed) loadCurrent();
+  if (state.authed) {
+    loadCurrent();
+  } else if (Api.authRequired() && CONFIG.api.auth.type === "cookie") {
+    Api.restoreSession().then((authenticated) => {
+      state.authed = authenticated;
+      renderApp();
+      if (state.authed) loadCurrent();
+    }).catch((error) => {
+      state.authed = false;
+      renderApp();
+      toast(error.message || "Could not restore the dashboard session", "error");
+    });
+  }
 })();

@@ -10,6 +10,7 @@ test("static dashboard sets a baseline CSP and referrer policy", () => {
   assert.match(html, /Content-Security-Policy/);
   assert.match(html, /default-src 'self'/);
   assert.match(html, /object-src 'none'/);
+  assert.match(html, /base-uri 'none'/);
   assert.match(html, /script-src 'self'/);
   assert.match(html, /connect-src 'self' https:\/\/api\.example\.com/);
   assert.match(html, /strict-origin-when-cross-origin/);
