@@ -1,6 +1,6 @@
 # Deployment Modes and Provider Configuration
 
-**Status: foundation contract only.** This document and `server/config.mjs` define and validate the intended server configuration. They do not yet provide an HTTP server, persistent sessions, a working provider adapter, or a production deployment.
+**Status: partial backend foundation.** Server configuration and provider contracts exist. The first direct PostgreSQL database adapter and provider-neutral control-plane schema are implemented with focused unit tests. The HTTP runtime, live database integration, persistent sessions, complete control-plane service and production deployment remain outstanding.
 
 ## Deployment choices
 
@@ -11,64 +11,44 @@
 
 GitHub/GitLab stores source and history; it is not, by itself, a server runtime or database. A self-hosted installation must be deployed to a server or supported hosting runtime.
 
-### Owner-managed database is a required self-hosted capability
+## Owner-managed database
 
 A self-hosted dashboard owner must be able to connect the dashboard control plane to a database running on their own server or infrastructure. This is separate from the backend/database used by each website they connect. The owner chooses, provisions, secures, backs up and pays for their own database and server.
 
-The intended first direct database adapter is PostgreSQL. Other engines (for example MySQL/MariaDB or SQLite where deployment-appropriate) must be added as separately tested adapters; do not assume compatibility merely because a database has a connection URL. Supabase remains an optional provider and must not be required for self-hosting.
+The first direct database adapter is PostgreSQL. It accepts the owner's server-side `pg.Pool` implementation by injection, so the dashboard core does not force a database package on every installation. MySQL/MariaDB and SQLite are not yet supported by this direct adapter and must be added as separately tested implementations.
 
-The dashboard control plane should hold only account/workspace membership, site registry, permission, connection-reference and audit metadata. A connected website keeps its own posts, products, orders, media and other application data in its own backend.
+The PostgreSQL adapter includes URL validation, a health check, parameterized query access for trusted server modules, transaction handling, an advisory-lock-protected migration runner with per-migration transactions, and pool shutdown. Remote production connections require TLS certificate verification. The provider-neutral starter schema stores workspace/site metadata and audit events; user IDs are opaque subjects from the independently selected identity provider.
 
-**Implementation status:** this is a product requirement, not a feature delivered by the current configuration foundation. Direct owner-database connection, schema migrations, connection health checks, backup/restore guidance and live integration tests remain to be implemented.
+**Important limitation:** this is a unit-tested adapter slice, not a live database deployment. A real PostgreSQL server, live TLS certificate, connection pooling under load, backup/restore and cross-tenant integration tests have not yet been verified.
 
 ## Independent provider choices
 
-Authentication and workspace/site metadata are separate provider boundaries:
+Authentication, database connectivity and workspace/site service logic are separate boundaries:
+- Identity providers authenticate users and manage sessions.
+- The dashboard database provider owns the dashboard's database connection and migration lifecycle.
+- The control-plane service maps workspace/site operations to the selected storage provider.
 
-- `DASHBOARD_AUTH_PROVIDER=supabase` uses the optional Supabase Auth integration boundary.
-- `DASHBOARD_AUTH_PROVIDER=custom` loads an owner-supplied identity adapter.
-- `DASHBOARD_CONTROL_PLANE_PROVIDER=supabase` selects the optional Supabase workspace/site control plane.
-- `DASHBOARD_CONTROL_PLANE_PROVIDER=custom` loads an owner-supplied control-plane adapter for their own database/service.
-
-The choices are independent. A self-hosted installation can use its own auth and database without using the maintainer's Supabase project, account, credentials or usage quota. Provider adapters must implement the contracts in `server/provider-contracts.mjs`.
-
-The completed backend must expose a distinct dashboard database-provider boundary in addition to identity and control-plane service adapters. In self-hosted mode this provider must be able to connect to the owner's own database server. Its connection string/credentials are server-only. The current `server/provider-contracts.mjs` does not yet implement this database driver contract.
-
-## Environment configuration
-
-Copy `.env.example` to a private `.env` for local development, then replace placeholders. Production secrets belong in the deployment platform's secret manager, not in source control.
-
-Required server settings:
-
-- `DASHBOARD_DEPLOYMENT_MODE`: `hosted` or `self-hosted`.
-- `DASHBOARD_PUBLIC_ORIGIN`: the canonical dashboard origin.
-- `DASHBOARD_ALLOWED_ORIGINS`: comma-separated allowed origins; must include the public origin.
-- `DASHBOARD_SESSION_SECRET`: at least 32 bytes in production.
-- `DASHBOARD_AUTH_PROVIDER`: `supabase` or `custom` in production; `none` is restricted to explicit non-production demo use.
-- `DASHBOARD_CONTROL_PLANE_PROVIDER`: `supabase` or `custom`.
-- The matching adapter module setting when a provider is `custom`.
-- Supabase URL/anon key when either Supabase integration is selected; the service-role key is required only for the Supabase control plane and must remain server-side.
-
-`server/config.mjs` validates these settings and returns a server-only configuration object. It does not load the configured adapter modules or establish sessions yet.
+Supabase remains optional, not a requirement for self-hosting. A self-hosted owner can run PostgreSQL on their own infrastructure and select their own identity and control-plane adapters. Runtime wiring is still to be implemented.
 
 ## Security boundaries
 
-- Never import `server/config.mjs` from browser scripts or bundle its values into client assets.
-- Never put service-role keys, database passwords, session secrets or adapter signing keys in `js/config.js`, browser storage, URLs, or logs.
-- Remote production database connections must use TLS, least-privilege database roles and server-side secret storage; never accept arbitrary client-supplied database connection strings.
-- Every workspace/site query must be scoped by the authenticated actor and membership checks. A client-supplied workspace ID, site ID, role, or capability is not authorization.
-- Each connected website retains its own backend and provider credentials. The dashboard control plane stores only the minimum registry, membership, connection-reference and audit metadata it needs.
+- Database URLs/passwords, service keys and session secrets are server-only.
+- Never accept a client-supplied database URL or expose credentials to browser JavaScript, browser storage, URLs or logs.
+- Remote production PostgreSQL connections must use TLS certificate verification and least-privilege database roles.
+- Every workspace/site query must be scoped by the authenticated actor and membership checks. Client-supplied IDs or roles are not authorization.
+- Each connected website retains its own backend and provider credentials.
 - Capabilities describe available operations; the server and site adapter must authorize every request independently.
-- Demo mode is for UI exploration only and must not be enabled as production authentication.
 
 ## Not yet implemented
 
-- HTTP server/bootstrap that loads this configuration.
-- Direct owner-managed database driver/connection lifecycle, schema migrations, health checks and backup/restore workflow.
-- Runtime loading and lifecycle management for custom/Supabase provider adapters.
+- HTTP server/bootstrap and runtime loading of providers.
+- Live PostgreSQL server integration and deployment-level connection checks.
+- Complete control-plane repository/service implementing workspace, membership, site and audit operations.
 - Cookie-backed session creation, verification, renewal and revocation.
-- Persistent authenticated workspaces, memberships and multi-site registry connected to the dashboard UI.
+- Persistent authenticated registry wired to the dashboard UI.
+- Cross-tenant integration tests against a real database.
+- Owner backup/restore automation and operational runbooks.
 - Adapter pairing, encrypted key storage, durable replay protection and live signed transport.
 - Hosted/self-hosted installation wizard and browser onboarding UI.
 
-See [`PRODUCT_PLAN.md`](PRODUCT_PLAN.md) for the staged implementation roadmap and [`website-integration.md`](website-integration.md) for site adapters.
+See [`PRODUCT_PLAN.md`](PRODUCT_PLAN.md) for the staged roadmap and [`website-integration.md`](website-integration.md) for site adapters.

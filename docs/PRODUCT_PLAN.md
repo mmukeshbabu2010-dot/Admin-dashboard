@@ -133,14 +133,16 @@ The `foundation/deployment-auth-abstraction` branch adds:
 
 - `server/config.mjs`: server-only validation for hosted/self-hosted deployment mode, public/allowed origins, session-secret strength, and independent identity/control-plane provider selection.
 - `server/provider-contracts.mjs`: explicit method contracts for injected identity and workspace/site control-plane adapters.
+- `server/database-contracts.mjs` and `server/providers/postgres.mjs`: a dedicated dashboard database contract and an injected-Pool PostgreSQL adapter with URL validation, health checks, transactions, migration locking and pool shutdown.
+- `server/migrations/202612070001_dashboard_control_plane.sql`: provider-neutral starter schema for workspaces, memberships, sites and audit events; user IDs are opaque identity-provider subjects, not Supabase Auth foreign keys.
 - `.env.example` and `docs/deployment-modes.md`: owner-controlled configuration and deployment guidance.
 
-This is a configuration and interface foundation only. It does not yet start an HTTP server, dynamically load adapters, create or verify sessions, connect the dashboard UI, or provide a production-ready installation. Supabase remains optional; custom adapters can point to an owner's own identity and database services. Direct connection to an owner-managed database server for the dashboard control plane is a required next capability, not implemented by this configuration-only foundation.
+The PostgreSQL adapter and its migration runner have focused unit coverage, including remote-production TLS enforcement. This remains a partial backend foundation: it does not yet start an HTTP server, dynamically load adapters, wire the database into a persistent control-plane service, create or verify sessions, connect the dashboard UI, or prove connectivity against a live PostgreSQL server. Supabase remains optional.
 
 ## 4. What is not implemented or not proven
 
 - Real dashboard account/session lifecycle in the static UI; demo auth is not production auth.
-- A direct, documented database adapter for a self-hosted dashboard's own database server (initial implementation target: PostgreSQL); database connection management, migrations, health checks and backup/restore guidance are not implemented.
+- Live, runtime-wired owner-managed database connectivity is not yet proven. The initial PostgreSQL adapter, health-check/migration primitives and provider-neutral starter schema exist, but a live PostgreSQL integration, deployment-level TLS verification, control-plane service wiring and backup/restore runbook remain outstanding.
 - Persistent, authenticated, per-user/per-workspace site registry connected to the UI.
 - Live provider connection wizard, adapter installation onboarding and connection health.
 - Production per-site key provisioning, installation identity, proof-of-possession, encrypted key storage, activation and key rotation/revocation.
@@ -168,14 +170,15 @@ Do not enter real provider credentials into the static preview or describe a sit
 This milestone must be completed and tested before building the first-run onboarding UI.
 
 - [ ] Add the actual server bootstrap and safe runtime loading of configured providers.
-- [ ] Define a dedicated dashboard control-plane database adapter, separate from website content adapters.
-- [ ] Support an owner-managed database running on the owner's own server/infrastructure in self-hosted mode; initial direct database target: PostgreSQL. Add other engines only through tested adapters.
+- [x] Define a dedicated dashboard control-plane database contract, separate from website content adapters.
+- [x] Implement the first PostgreSQL adapter slice: server-side connection-string validation, health check, transaction helper, migration ledger/lock and provider-neutral starter schema (focused unit tests only; no live PostgreSQL verification yet).
+- [ ] Wire the PostgreSQL adapter into the server runtime and prove a clean self-hosted install against an owner-managed database. Add MySQL/MariaDB/SQLite only through separately tested adapters.
 - [ ] Keep Supabase as an optional control-plane provider; do not require the maintainer's project, credentials, server or quota.
-- [ ] Add server-side database connection validation/health checks, schema migrations and safe failure handling; require TLS for remote production database connections.
+- [ ] Verify live server-side database connections, migrations, safe failure handling and remote production TLS in deployment/integration tests.
 - [ ] Keep database URLs/passwords and privileged credentials in server environment/secret storage only; never expose them to browser code or logs.
 - [ ] Implement cookie-backed login/session creation, verification, renewal and revocation through the selected identity provider.
 - [ ] Add tests for custom database providers, connection failures, migration safety, session lifecycle and production configuration.
-- [ ] Document owner-controlled backups, restore, upgrades and database permissions.
+- [ ] Document owner-controlled backups, restore, upgrades and least-privilege database permissions.
 
 **Exit gate:** a clean self-hosted installation can boot using the owner's own server, own database and own authentication provider; no maintainer infrastructure or credentials are needed. Secrets stay server-side and automated tests pass.
 
@@ -258,7 +261,7 @@ For merged `main` after PR #7 and PR #8 (2026-12-06):
 - No browser/device, Mobile Agent Testers, live Supabase, live provider or production deployment tests were performed. Mobile Agent Testers documentation was checked; its web workflow requires a configured compatible model credential, which was not available in this run.
 
 
-For `foundation/deployment-auth-abstraction`, the 10 new focused Node tests pass and both new server modules pass `node --check`. The full existing suite and browser/device tests have not yet been run on this branch.
+For `foundation/deployment-auth-abstraction`, the original configuration/provider tests plus the new database-focused tests are tracked separately. The latest PostgreSQL slice passed 7 focused Node tests and 4 `node --check` checks. The full existing suite, live PostgreSQL integration, browser/device tests and production deployment tests have not yet been run on this branch.
 
 ## 8. Engineering and documentation workflow
 

@@ -30,7 +30,7 @@ Before changing this repository, read **[docs/PRODUCT_PLAN.md](docs/PRODUCT_PLAN
 
 ## Current handoff
 
-- The independent deployment/auth configuration foundation is being developed on `foundation/deployment-auth-abstraction`. The current change validates server-side environment settings and provider adapter contracts only; it does not yet provide an HTTP runtime, persistent sessions, or a live control plane.
+- The independent backend foundation is being developed on `foundation/deployment-auth-abstraction`. It now includes server configuration/provider contracts, a dashboard database contract, an injected-Pool PostgreSQL adapter, a provider-neutral starter migration and focused unit tests. It still lacks HTTP runtime wiring, live PostgreSQL verification, persistent sessions and the complete control-plane service.
 
 - `main` is the source-of-truth branch; always verify open PRs and their exact base/head SHAs before editing.
 - PR #7 (view-scoped resource loading) and PR #8 (generic workspace Overview) were merged into `main` on 2026-12-06. Their merged code is covered by the current 86-test suite and 17 syntax checks; browser/device validation remains outstanding.
