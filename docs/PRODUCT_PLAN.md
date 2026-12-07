@@ -332,3 +332,27 @@ Do not claim native platform availability until packaging, signing/update path w
 ### Release policy
 
 A GitHub Release may include only artifacts actually produced and tested for the named platform. Label source-only releases, experimental builds and unsupported platforms accurately. Do not attach placeholder installers or describe a web build as a native app. The current `v0.1.0-alpha` source release does not mean backend integration or native clients are complete.
+
+
+## 10. UI/UX principles and usability work
+
+The product-wide UI/UX standard is defined in [docs/ui-ux-principles.md](ui-ux-principles.md). Apply Jakob's Law (familiarity), consistency, recognition over recall, progressive disclosure, Fitts's Law, Hick's Law, Nielsen's usability heuristics and WCAG 2.2 AA while preserving the dashboard's own visual identity.
+
+### Current UI audit (source inspection only)
+
+- Existing familiar patterns include a persistent labelled desktop sidebar, page header, generic Overview cards, searchable/sortable tables, pagination, labelled form fields, status text, modal accessibility support and responsive CSS.
+- The narrow-screen navigation currently becomes a horizontally scrolling row; validate discoverability and touch/keyboard usability before selecting a replacement pattern.
+- Breadcrumbs for nested views and a global workspace/site switcher remain design gaps to address when the related workflows exist.
+- Navigation and Analytics remain local-preview/configuration-driven rather than live capability-driven.
+- No visual browser audit, assistive-technology review or real-device usability test is claimed by this source inspection.
+
+### Ordered work
+
+1. [x] Establish product-wide usability principles and record the source-inspection audit.
+2. [ ] Create a shared interaction/design token baseline and reusable patterns without a wholesale visual rewrite.
+3. [ ] Audit desktop navigation, mobile navigation, page headers, Overview, tables, forms, settings, permissions and dialogs against the standard.
+4. [ ] Add automated browser interaction checks for primary desktop/mobile tasks, keyboard navigation, dialogs, responsive behavior and state feedback.
+5. [ ] Introduce a workspace/site switcher and nested breadcrumbs when the authenticated multi-workspace/site UI workflows are implemented.
+6. [ ] Validate with actual browser/device and accessibility testing before marking the UI milestone complete.
+
+Do not treat this documentation milestone as implementation of the listed UI components or as proof of WCAG conformance.

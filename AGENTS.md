@@ -50,3 +50,13 @@ Report changed files, purpose, roadmap item, exact checks run/results, limitatio
 - Enforce identity, tenant isolation, permissions, audit and secret handling on the server; UI hiding is not authorization.
 - Evaluate a shared desktop shell such as Tauri 2 through a proof of concept before selecting it. Verify Windows 10/11 support, signing, packaging and updates before claiming compatibility.
 - A platform is supported only after installation, authentication, upgrade, security and OS-specific tests pass.
+
+
+## UI/UX and usability standards
+
+- Read [docs/ui-ux-principles.md](docs/ui-ux-principles.md) before making meaningful frontend or interaction changes.
+- Apply Jakob's Law: prefer familiar, predictable patterns for navigation, tables, forms, settings, dialogs and common actions while preserving the product's own visual identity. Do not copy another product's branding or pixel-level design.
+- Apply Fitts's Law, Hick's Law, Nielsen's usability heuristics and WCAG 2.2 AA alongside Jakob's Law.
+- Treat website scope, module visibility, action permissions and sensitive administrative privileges as distinct in permission UI. UI visibility never replaces server-side authorization.
+- New or changed screens must account for loading, empty, success and error states; keyboard access, visible focus, labels, touch target size, responsive layouts and reduced motion.
+- Distinguish source-code inspection from visual review, browser automation, assistive-technology testing and real-device testing. Report only checks actually performed.
