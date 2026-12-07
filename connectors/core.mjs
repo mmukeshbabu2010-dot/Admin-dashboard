@@ -16,7 +16,7 @@ function plainObject(value, label) {
 function safeInput(value, maxBytes = 64 * 1024) {
   plainObject(value, "input");
   const encoded = JSON.stringify(value);
-  if (encoded.length > maxBytes) throw new RangeError("input_too_large");
+  if (new TextEncoder().encode(encoded).byteLength > maxBytes) throw new RangeError("input_too_large");
   function inspect(node, depth = 0) {
     if (depth > 12) throw new RangeError("input_too_deep");
     if (!node || typeof node !== "object") return;
