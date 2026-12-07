@@ -1,3 +1,5 @@
+import { canPerform, validatePermissionPolicy } from "../permissions.mjs";
+
 function safeRow(row) {
   if (!row) return null;
   return Object.freeze({
@@ -15,7 +17,7 @@ export function createPostgresControlPlane({ database } = {}) {
   async function listWorkspaces(userId) {
     validUserId(userId);
     const result = await database.query(
-      "select w.id, w.name, m.role, w.created_at from dashboard_workspaces w join dashboard_workspace_memberships m on m.workspace_id = w.id where m.user_id = $1 order by w.created_at asc",
+      "select w.id, w.name, m.role, w.created_at from dashboard_workspaces w join dashboard_workspace_memberships m on m.workspace_id = w.id where m.user_id = $1 and m.status = 'active' order by w.created_at asc",
       [userId]
     );
     return Object.freeze((result.rows || []).map((row) => safeRow(row)));
@@ -36,18 +38,65 @@ export function createPostgresControlPlane({ database } = {}) {
   async function getWorkspaceMembership(userId, workspaceId) {
     validUserId(userId);
     const result = await database.query(
-      "select role from dashboard_workspace_memberships where workspace_id = $1 and user_id = $2",
+      "select role, permissions, status from dashboard_workspace_memberships where workspace_id = $1 and user_id = $2",
       [workspaceId, userId]
     );
-    return result.rows?.[0] ? Object.freeze({ role: result.rows[0].role }) : null;
+    const row = result.rows?.[0];
+    return row ? Object.freeze({ role: row.role, permissions: row.permissions || {}, status: row.status || "active" }) : null;
+  }
+  async function can(userId, workspaceId, { siteId = null, resource, action } = {}) {
+    const membership = await getWorkspaceMembership(userId, workspaceId);
+    if (!membership || !canPerform({ ...membership, siteId, resource, action })) return false;
+    if (siteId) {
+      const site = await database.query("select 1 from dashboard_sites where id = $1 and workspace_id = $2", [siteId, workspaceId]);
+      if (!site.rows?.length) return false;
+      const siteMembership = await database.query(
+        "select role, permissions, status from dashboard_site_memberships where site_id = $1 and user_id = $2",
+        [siteId, userId]
+      );
+      const siteRow = siteMembership.rows?.[0];
+      if (siteRow && !canPerform({ role: siteRow.role, permissions: siteRow.permissions || {}, status: siteRow.status || "active", siteId, resource, action })) return false;
+    }
+    return true;
+  }
+  async function listWorkspaceMembers(userId, workspaceId) {
+    validUserId(userId);
+    if (!await can(userId, workspaceId, { resource: "team.members", action: "read" })) throw httpError(403, "forbidden");
+    const result = await database.query(
+      "select user_id, role, permissions, status, created_at from dashboard_workspace_memberships where workspace_id = $1 order by created_at asc",
+      [workspaceId]
+    );
+    return Object.freeze((result.rows || []).map((row) => Object.freeze({
+      userId: row.user_id, role: row.role, permissions: row.permissions || {},
+      status: row.status || "active", createdAt: row.created_at
+    })));
+  }
+  async function updateMemberPermissions({ actorId, workspaceId, targetUserId, permissions } = {}) {
+    validUserId(actorId); validUserId(targetUserId);
+    const policy = validatePermissionPolicy(permissions);
+    return database.transaction(async (query) => {
+      const actorResult = await query("select role, permissions, status from dashboard_workspace_memberships where workspace_id = $1 and user_id = $2 for update", [workspaceId, actorId]);
+      const actor = actorResult.rows?.[0];
+      if (!actor || !canPerform({ role: actor.role, permissions: actor.permissions || {}, status: actor.status || "active", resource: "team.members", action: "manage_permissions" })) throw httpError(403, "forbidden");
+      const targetResult = await query("select role from dashboard_workspace_memberships where workspace_id = $1 and user_id = $2 for update", [workspaceId, targetUserId]);
+      const target = targetResult.rows?.[0];
+      if (!target) throw httpError(404, "member_not_found");
+      if (target.role === "owner") throw httpError(403, "owner_permissions_protected");
+      await query("update dashboard_workspace_memberships set permissions = $3::jsonb where workspace_id = $1 and user_id = $2", [workspaceId, targetUserId, JSON.stringify(policy)]);
+      await query("insert into dashboard_audit_events (workspace_id, actor_id, action, metadata) values ($1, $2, $3, $4::jsonb)", [workspaceId, actorId, "member.permissions.updated", JSON.stringify({ targetUserId, policyVersion: policy.version })]);
+      return Object.freeze({ userId: targetUserId, permissions: policy });
+    });
   }
   async function listSites(userId, workspaceId) {
     validUserId(userId);
+    if (!await can(userId, workspaceId, { resource: "sites.registry", action: "read" })) throw httpError(403, "forbidden");
     const result = await database.query(
-      "select s.id, s.name, s.site_url, s.domain, s.status, s.created_at, s.updated_at from dashboard_sites s join dashboard_workspace_memberships m on m.workspace_id = s.workspace_id where m.user_id = $1 and s.workspace_id = $2 order by s.created_at asc",
+      "select s.id, s.name, s.site_url, s.domain, s.status, s.created_at, s.updated_at from dashboard_sites s join dashboard_workspace_memberships m on m.workspace_id = s.workspace_id where m.user_id = $1 and m.status = 'active' and s.workspace_id = $2 order by s.created_at asc",
       [userId, workspaceId]
     );
-    return Object.freeze((result.rows || []).map((row) => safeRow(row)));
+    const rows = result.rows || [];
+    const membership = await getWorkspaceMembership(userId, workspaceId);
+    return Object.freeze(rows.filter((row) => canPerform({ ...membership, siteId: row.id, resource: "sites.registry", action: "read" })).map((row) => safeRow(row)));
   }
   async function createSite({ userId, workspaceId, name, siteUrl } = {}) {
     validUserId(userId);
@@ -60,10 +109,10 @@ export function createPostgresControlPlane({ database } = {}) {
     const normalizedUrl = parsed.origin + parsed.pathname.replace(/\/$/, "");
     const domain = parsed.hostname.toLowerCase();
     return database.transaction(async (query) => {
-      const membership = await query("select role from dashboard_workspace_memberships where workspace_id = $1 and user_id = $2 for update", [workspaceId, userId]);
-      const role = membership.rows?.[0]?.role;
-      if (!role) throw httpError(404, "workspace_not_found");
-      if (!["owner", "admin"].includes(role)) throw httpError(403, "forbidden");
+      const membership = await query("select role, permissions, status from dashboard_workspace_memberships where workspace_id = $1 and user_id = $2 for update", [workspaceId, userId]);
+      const member = membership.rows?.[0];
+      if (!member) throw httpError(404, "workspace_not_found");
+      if (!canPerform({ role: member.role, permissions: member.permissions || {}, status: member.status || "active", resource: "sites.registry", action: "create" })) throw httpError(403, "forbidden");
       const inserted = await query(
         "insert into dashboard_sites (workspace_id, name, site_url, domain, created_by) values ($1, $2, $3, $4, $5) returning id, name, site_url, domain, status, created_at, updated_at",
         [workspaceId, cleanName, normalizedUrl, domain, userId]
@@ -78,10 +127,11 @@ export function createPostgresControlPlane({ database } = {}) {
   async function getSiteMembership(userId, siteId) {
     validUserId(userId);
     const result = await database.query(
-      "select coalesce(sm.role, wm.role) as role from dashboard_sites s join dashboard_workspace_memberships wm on wm.workspace_id = s.workspace_id left join dashboard_site_memberships sm on sm.site_id = s.id and sm.user_id = $1 where s.id = $2 and wm.user_id = $1",
+      "select coalesce(sm.role, wm.role) as role, coalesce(sm.permissions, wm.permissions) as permissions, coalesce(sm.status, wm.status) as status from dashboard_sites s join dashboard_workspace_memberships wm on wm.workspace_id = s.workspace_id left join dashboard_site_memberships sm on sm.site_id = s.id and sm.user_id = $1 where s.id = $2 and wm.user_id = $1 and wm.status = 'active'",
       [userId, siteId]
     );
-    return result.rows?.[0] ? Object.freeze({ role: result.rows[0].role }) : null;
+    const row = result.rows?.[0];
+    return row ? Object.freeze({ role: row.role, permissions: row.permissions || {}, status: row.status || "active" }) : null;
   }
   async function recordAuditEvent({ workspaceId, siteId = null, actorId = null, action, metadata = {} } = {}) {
     if (typeof action !== "string" || !action.trim() || action.length > 120) throw new TypeError("A valid audit action is required");
@@ -90,5 +140,5 @@ export function createPostgresControlPlane({ database } = {}) {
       [workspaceId, siteId, actorId, action, JSON.stringify(metadata)]
     );
   }
-  return Object.freeze({ listWorkspaces, createWorkspace, getWorkspaceMembership, listSites, createSite, getSiteMembership, recordAuditEvent });
+  return Object.freeze({ listWorkspaces, createWorkspace, getWorkspaceMembership, can, listWorkspaceMembers, updateMemberPermissions, listSites, createSite, getSiteMembership, recordAuditEvent });
 }
