@@ -102,6 +102,9 @@ export function loadDashboardServerConfig(env = process.env) {
   } else if (databaseProvider === "managed" && controlPlaneProvider !== "supabase") {
     errors.push("DASHBOARD_DATABASE_PROVIDER=managed requires DASHBOARD_CONTROL_PLANE_PROVIDER=supabase");
   }
+  if (controlPlaneProvider === "supabase" && databaseProvider !== "managed") {
+    errors.push("DASHBOARD_CONTROL_PLANE_PROVIDER=supabase requires DASHBOARD_DATABASE_PROVIDER=managed");
+  }
 
   let supabaseUrl = null;
   let supabaseAnonKey = null;

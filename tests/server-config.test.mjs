@@ -32,7 +32,7 @@ test("Supabase is optional when both provider adapters are custom", () => {
 });
 
 test("Supabase control-plane requires its server-side service key", () => {
-  assert.throws(() => loadDashboardServerConfig(baseEnv({ DASHBOARD_CONTROL_PLANE_PROVIDER: "supabase", SUPABASE_URL: "https://project.supabase.co", SUPABASE_ANON_KEY: "public-anon-key" })), /SUPABASE_SERVICE_ROLE_KEY is required/);
+  assert.throws(() => loadDashboardServerConfig(baseEnv({ DASHBOARD_CONTROL_PLANE_PROVIDER: "supabase", DASHBOARD_DATABASE_PROVIDER: "managed", SUPABASE_URL: "https://project.supabase.co", SUPABASE_ANON_KEY: "public-anon-key" })), /SUPABASE_SERVICE_ROLE_KEY is required/);
 });
 
 test("production requires HTTPS and a strong session secret", () => {
@@ -50,7 +50,7 @@ test("allowed origins must include the public origin and contain origins only", 
 
 test("production Supabase config exposes configured provider credentials to server code", () => {
   const config = loadDashboardServerConfig(baseEnv({
-    NODE_ENV: "production", DASHBOARD_DEPLOYMENT_MODE: "hosted", DASHBOARD_CONTROL_PLANE_PROVIDER: "supabase", DASHBOARD_AUTH_PROVIDER: "supabase",
+    NODE_ENV: "production", DASHBOARD_DEPLOYMENT_MODE: "hosted", DASHBOARD_CONTROL_PLANE_PROVIDER: "supabase", DASHBOARD_AUTH_PROVIDER: "supabase", DASHBOARD_DATABASE_PROVIDER: "managed",
     DASHBOARD_PUBLIC_ORIGIN: "https://dashboard.example", DASHBOARD_SESSION_SECRET: "01234567890123456789012345678901",
     SUPABASE_URL: "https://project.supabase.co", SUPABASE_ANON_KEY: "anon-key", SUPABASE_SERVICE_ROLE_KEY: "server-only-service-key",
     DASHBOARD_AUTH_ADAPTER_MODULE: undefined, DASHBOARD_CONTROL_PLANE_ADAPTER_MODULE: undefined
@@ -88,4 +88,12 @@ test("database URL SSL mode must not override the explicit TLS policy", () => {
 
 test("managed database mode requires the optional Supabase control plane", () => {
   assert.throws(() => loadDashboardServerConfig(baseEnv({ DASHBOARD_DATABASE_PROVIDER: "managed" })), /requires DASHBOARD_CONTROL_PLANE_PROVIDER=supabase/);
+});
+
+
+test("Supabase control-plane cannot be paired with a direct PostgreSQL control-plane setting", () => {
+  assert.throws(() => loadDashboardServerConfig(baseEnv({
+    DASHBOARD_CONTROL_PLANE_PROVIDER: "supabase", SUPABASE_URL: "https://project.supabase.co",
+    SUPABASE_ANON_KEY: "anon-key", SUPABASE_SERVICE_ROLE_KEY: "server-only-key"
+  })), /requires DASHBOARD_DATABASE_PROVIDER=managed/);
 });
