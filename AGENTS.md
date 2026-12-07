@@ -29,8 +29,9 @@ Before changing this repository, read **[docs/PRODUCT_PLAN.md](docs/PRODUCT_PLAN
 
 - `main` is the source-of-truth branch; always verify open PRs and their exact base/head SHAs before editing.
 - PR #7 (view-scoped resource loading) and PR #8 (generic workspace Overview) were merged into `main` on 2026-12-06. Their merged code is covered by the current 86-test suite and 17 syntax checks; browser/device validation remains outstanding.
-- PR #9 is the documentation refresh currently being integrated. Keep its docs aligned with the merged implementation and do not leave obsolete PR #7/#8 pending-status notes.
-- Next UI work: add real desktop/mobile browser interaction tests, then make navigation and Analytics capability/configuration-driven. Overview is now generic but still uses local preview configuration, not live adapter capability discovery.
+- PR #9 (documentation refresh) was merged into main on 2026-12-06. Keep canonical docs aligned with merged implementation and do not reintroduce obsolete PR #7/#8 pending-status notes.
+- PR #11 is the open draft security-remediation PR. Its latest documentation and cookie-session work must remain unmerged until explicitly approved; verify the current head and checks before further changes.
+- Next UI work: add real desktop/mobile browser interaction tests; implement the proposed welcome/consent/deployment chooser, one-time first-login setup, accessible website switcher and site-type layouts; then make navigation and Analytics capability/configuration-driven. Overview is generic but still uses local preview configuration, not live adapter capability discovery.
 - The separate production-readiness sequence remains: persistent authenticated registry, per-site key provisioning and encrypted storage, independent installation identity, durable replay store, live signed transport, real provider integration and cross-tenant tests.
 
 ## Required handoff report

@@ -53,7 +53,7 @@ Security remediation is in progress on a dedicated branch. Repository Dependabot
 - PR #7 — [view-scoped resource loading](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/7) — merged into `main` on 2026-12-06. It includes view-specific loading, explicit reload-all recovery, cache/request invalidation on token changes, persistent reload-pending state, stale-result notification suppression and protection for Settings edits.
 - PR #8 — [universal workspace overview](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/8) — merged into `main` on 2026-12-06. The Overview now renders configured workspace modules rather than assuming every site has orders/revenue.
 - PR #9 — [architecture and roadmap documentation refresh](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/9) — merged on 2026-12-06.
-- PR #11 — [security remediation](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/11) — draft; includes tenant scoping, custom REST write allowlists, cookie auth, CSRF, request limits and monitoring. The cookie-session implementation is being extended in this PR; do not merge before live deployment requirements are reviewed.
+- PR #11 — [security remediation](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/11) — draft; includes tenant scoping, custom REST write allowlists, cookie auth, CSRF, request limits and monitoring. The cookie-session contract is included in this PR; it still requires live Supabase deployment and browser verification. Do not merge before the latest security checks and deployment requirements are reviewed.
 
 The current UI remains a prototype. Live capability discovery, authenticated multi-site registry, secure adapter pairing and production transport are not implemented.
 
