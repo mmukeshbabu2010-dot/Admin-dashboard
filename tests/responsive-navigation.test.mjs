@@ -62,7 +62,8 @@ test("Escape closes an expanded mobile menu and restores focus to its toggle", (
 test("mobile navigation expands vertically instead of requiring horizontal sidebar scrolling", () => {
   assert.match(cssSource, /@media\(max-width:900px\)[\s\S]*?\.sidebar\.nav-open \.nav\{display:flex\}/);
   assert.match(cssSource, /\.nav\{\s*display:none;[\s\S]*?flex-direction:column/);
-  assert.doesNotMatch(cssSource, /\.sidebar\{[^}]*overflow-x:auto/);
+  const mobileRules = cssSource.slice(cssSource.lastIndexOf("/* Familiar, disclosure-based mobile navigation"));
+  assert.doesNotMatch(mobileRules, /overflow-x:auto/);
 });
 
 test("primary mobile controls have at least 44px target dimensions", () => {
