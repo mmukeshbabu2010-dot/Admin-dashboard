@@ -124,6 +124,16 @@ The Edge Function's current capability/health response explicitly says the adapt
 
 These primitives are independently tested. The production key lifecycle, persistent encrypted key storage, durable replay-store implementation/deployment and dashboard-side outbound signer are **not** integrated. No real site adapter is paired by this repository today.
 
+### 3.8 Independent deployment configuration foundation (feature branch)
+
+The `foundation/deployment-auth-abstraction` branch adds:
+
+- `server/config.mjs`: server-only validation for hosted/self-hosted deployment mode, public/allowed origins, session-secret strength, and independent identity/control-plane provider selection.
+- `server/provider-contracts.mjs`: explicit method contracts for injected identity and workspace/site control-plane adapters.
+- `.env.example` and `docs/deployment-modes.md`: owner-controlled configuration and deployment guidance.
+
+This is a configuration and interface foundation only. It does not yet start an HTTP server, dynamically load adapters, create or verify sessions, connect the dashboard UI, or provide a production-ready installation. Supabase remains optional; custom adapters can point to an owner's own identity and database services.
+
 ## 4. What is not implemented or not proven
 
 - Real dashboard account/session lifecycle in the static UI; demo auth is not production auth.
@@ -140,6 +150,15 @@ These primitives are independently tested. The production key lifecycle, persist
 Do not enter real provider credentials into the static preview or describe a site as connected based on its local registry record.
 
 ## 5. Roadmap and build order
+
+### Milestone 0 — Independent deployment foundation
+
+- [x] Define explicit `hosted` and `self-hosted` server configuration modes.
+- [x] Define independent, provider-neutral identity and control-plane adapter contracts.
+- [x] Validate origin allowlists, production HTTPS, session-secret strength, and production demo-auth rejection.
+- [ ] Add the actual server bootstrap and runtime adapter loading.
+- [ ] Implement cookie-backed session lifecycle and persistent authenticated workspace/site registry.
+- [ ] Wire the hosted/self-hosted choice into a first-run onboarding experience.
 
 ### Milestone A — Stabilise the current dashboard UI
 
@@ -208,6 +227,9 @@ For merged `main` after PR #7 and PR #8 (2026-12-06):
 - `git diff --check`: clean for the reviewed merged feature changes.
 - `npm` was unavailable in the remote environment, so `npm test` and `npm run check` were not invoked as npm commands; the equivalent Node test and syntax commands were run directly.
 - No browser/device, Mobile Agent Testers, live Supabase, live provider or production deployment tests were performed. Mobile Agent Testers documentation was checked; its web workflow requires a configured compatible model credential, which was not available in this run.
+
+
+For `foundation/deployment-auth-abstraction`, the 10 new focused Node tests pass and both new server modules pass `node --check`. The full existing suite and browser/device tests have not yet been run on this branch.
 
 ## 8. Engineering and documentation workflow
 

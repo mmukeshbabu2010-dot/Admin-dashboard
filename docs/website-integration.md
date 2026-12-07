@@ -118,3 +118,8 @@ See [`../supabase/README.md`](../supabase/README.md).
 - The local browser registry is metadata only; adding a website does not install an adapter or connect a backend.
 
 Do not place real provider credentials in the static preview. The product is not production-ready.
+
+
+## Deployment and provider configuration
+
+See [`deployment-modes.md`](deployment-modes.md) for hosted versus self-hosted deployment, independent dashboard authentication/control-plane provider selection, environment variables and server-only secret boundaries. These configuration contracts do not yet provide a production HTTP runtime or persistent session lifecycle.
