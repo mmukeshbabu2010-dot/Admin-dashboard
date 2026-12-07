@@ -15,7 +15,7 @@ A versioned policy has three parts:
 
 Resource names are extensible (for example `dashboard.overview`, `cms.posts`, `commerce.orders`, `media.assets`, `analytics.reports`, `team.members`, `integrations.connections`, `settings.general`, and `developer.webhooks`). New modules register their resource/action identifiers with the permission catalog. Unknown actions and malformed policies are rejected. Empty policy JSON preserves legacy role behavior for existing memberships.
 
-Supported actions include read, create, update, delete, publish, unpublish, approve, export, import, manage, manage_permissions, invite, revoke, configure, connect, disconnect, view_secrets and rotate_secrets. Secrets must remain protected by separate server-side secret-management controls; a dashboard permission must never return raw credentials to a browser.
+Supported delegated actions include read, create, update, delete, publish, unpublish, approve, export, import, manage, manage_permissions, invite, revoke, configure, connect and disconnect. Ownership transfer, identity bootstrap and dashboard credential secrets are owner-only and cannot be delegated through wildcard grants.
 
 ## Security invariants
 
@@ -32,7 +32,7 @@ Supported actions include read, create, update, delete, publish, unpublish, appr
 
 - Added a versioned permission-policy validator and authorization evaluator.
 - Added migration columns for workspace and site membership permissions and suspension state.
-- Added focused tests for explicit grants, selected-site scope, expiry, suspension, legacy role compatibility and invalid policies.
+- Added focused tests for explicit grants, selected-site scope, expiry, suspension, owner-only boundaries, legacy role compatibility and invalid policies.
 
 ## Not implemented yet
 

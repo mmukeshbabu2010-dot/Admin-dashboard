@@ -1,10 +1,11 @@
 const ACTIONS = new Set([
   "read", "create", "update", "delete", "publish", "unpublish", "approve",
   "export", "import", "manage", "manage_permissions", "invite", "revoke",
-  "configure", "connect", "disconnect", "view_secrets", "rotate_secrets"
+  "configure", "connect", "disconnect"
 ]);
 const RESOURCE = /^(?:\*|[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*){0,3})$/;
 const MAX_POLICY_BYTES = 32 * 1024;
+const OWNER_ONLY_RESOURCES = ["workspace.ownership", "security.credentials", "identity.bootstrap"];
 
 function fail(message) { throw Object.assign(new TypeError(message), { code: "invalid_permission_policy" }); }
 function isRecord(value) {
@@ -51,6 +52,7 @@ const LEGACY_ROLE_ACTIONS = Object.freeze({
 export function canPerform({ role, permissions, status = "active", siteId = null, resource, action, now = Date.now() } = {}) {
   if (status !== "active" || typeof resource !== "string" || !RESOURCE.test(resource) || typeof action !== "string") return false;
   if (role === "owner") return true;
+  if (OWNER_ONLY_RESOURCES.some((protectedResource) => resource === protectedResource || resource.startsWith(protectedResource + "."))) return false;
   if (permissions && isRecord(permissions) && Object.keys(permissions).length) {
     let policy;
     try { policy = validatePermissionPolicy(permissions); } catch { return false; }
@@ -61,6 +63,5 @@ export function canPerform({ role, permissions, status = "active", siteId = null
   }
   const allowed = LEGACY_ROLE_ACTIONS[role];
   if (!allowed) return false;
-  if (role === "admin" && ["workspace.ownership", "security.credentials"].includes(resource)) return false;
   return allowed.has("*") || allowed.has(action);
 }

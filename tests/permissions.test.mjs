@@ -31,7 +31,7 @@ test("empty policies preserve legacy role presets for existing memberships", () 
 });
 
 test("owner retains full control while suspended members are denied", () => {
-  assert.equal(canPerform({ role: "owner", permissions: {}, resource: "security.credentials", action: "rotate_secrets" }), true);
+  assert.equal(canPerform({ role: "owner", permissions: {}, resource: "security.credentials", action: "manage" }), true);
   assert.equal(canPerform({ role: "owner", status: "suspended", resource: "dashboard.overview", action: "read" }), false);
 });
 
@@ -46,8 +46,14 @@ test("permission policy validation rejects malformed scopes, duplicate grants an
   assert.throws(() => validatePermissionPolicy({ ...policy, version: 2 }), /version/i);
 });
 
-test("wildcard resource grants are supported for reusable permission presets", () => {
-  const wildcard = validatePermissionPolicy({ version: 1, websites: { mode: "all", ids: [] }, grants: { "cms.posts": ["read", "update"] } });
-  assert.equal(canPerform({ role: "viewer", permissions: wildcard, resource: "cms.posts", action: "update" }), true);
-  assert.equal(canPerform({ role: "viewer", permissions: wildcard, resource: "cms.posts", action: "delete" }), false);
+test("wildcard grants cannot delegate owner-only security or ownership operations", () => {
+  const broad = validatePermissionPolicy({ version: 1, websites: { mode: "all", ids: [] }, grants: { "*": ["*"] } });
+  assert.equal(canPerform({ role: "admin", permissions: broad, resource: "cms.posts", action: "delete" }), true);
+  assert.equal(canPerform({ role: "admin", permissions: broad, resource: "security.credentials", action: "manage" }), false);
+  assert.equal(canPerform({ role: "admin", permissions: broad, resource: "workspace.ownership", action: "transfer" }), false);
+  assert.equal(canPerform({ role: "admin", permissions: broad, resource: "identity.bootstrap", action: "manage" }), false);
+});
+
+test("custom policy action vocabulary rejects secret-management operations", () => {
+  assert.throws(() => validatePermissionPolicy({ ...policy, grants: { "security.credentials": ["rotate_secrets"] } }), /unknown/i);
 });
