@@ -18,6 +18,9 @@ The dashboard is a separate application. It is not injected into a customer site
 ### Product rules
 
 - Provider choice is per site; no mandatory database or backend.
+- Self-hosted dashboard owners must be able to use a database running on their own server/infrastructure for the dashboard control plane; Supabase is optional, never mandatory.
+- Keep the dashboard control-plane database distinct from each connected website's own application database. Store only the minimum workspace/site registry, membership, permissions, connection references and audit metadata in the control plane; website content remains in that website's backend.
+- Database support is adapter-based and explicit: never claim every database engine is supported until its adapter, migrations, connection validation, TLS handling and isolation tests exist.
 - No founder/customer websites are hardcoded as default targets.
 - Do not promise automatic compatibility with every site. Each target needs a supported adapter, permissions and a compatible server/runtime.
 - Never connect browser JavaScript directly to a provider-admin database using privileged credentials.
@@ -132,11 +135,12 @@ The `foundation/deployment-auth-abstraction` branch adds:
 - `server/provider-contracts.mjs`: explicit method contracts for injected identity and workspace/site control-plane adapters.
 - `.env.example` and `docs/deployment-modes.md`: owner-controlled configuration and deployment guidance.
 
-This is a configuration and interface foundation only. It does not yet start an HTTP server, dynamically load adapters, create or verify sessions, connect the dashboard UI, or provide a production-ready installation. Supabase remains optional; custom adapters can point to an owner's own identity and database services.
+This is a configuration and interface foundation only. It does not yet start an HTTP server, dynamically load adapters, create or verify sessions, connect the dashboard UI, or provide a production-ready installation. Supabase remains optional; custom adapters can point to an owner's own identity and database services. Direct connection to an owner-managed database server for the dashboard control plane is a required next capability, not implemented by this configuration-only foundation.
 
 ## 4. What is not implemented or not proven
 
 - Real dashboard account/session lifecycle in the static UI; demo auth is not production auth.
+- A direct, documented database adapter for a self-hosted dashboard's own database server (initial implementation target: PostgreSQL); database connection management, migrations, health checks and backup/restore guidance are not implemented.
 - Persistent, authenticated, per-user/per-workspace site registry connected to the UI.
 - Live provider connection wizard, adapter installation onboarding and connection health.
 - Production per-site key provisioning, installation identity, proof-of-possession, encrypted key storage, activation and key rotation/revocation.
@@ -158,7 +162,22 @@ Do not enter real provider credentials into the static preview or describe a sit
 - [x] Validate origin allowlists, production HTTPS, session-secret strength, and production demo-auth rejection.
 - [ ] Add the actual server bootstrap and runtime adapter loading.
 - [ ] Implement cookie-backed session lifecycle and persistent authenticated workspace/site registry.
-- [ ] Wire the hosted/self-hosted choice into a first-run onboarding experience.
+
+### Milestone 1 — Complete the independent backend foundation (next)
+
+This milestone must be completed and tested before building the first-run onboarding UI.
+
+- [ ] Add the actual server bootstrap and safe runtime loading of configured providers.
+- [ ] Define a dedicated dashboard control-plane database adapter, separate from website content adapters.
+- [ ] Support an owner-managed database running on the owner's own server/infrastructure in self-hosted mode; initial direct database target: PostgreSQL. Add other engines only through tested adapters.
+- [ ] Keep Supabase as an optional control-plane provider; do not require the maintainer's project, credentials, server or quota.
+- [ ] Add server-side database connection validation/health checks, schema migrations and safe failure handling; require TLS for remote production database connections.
+- [ ] Keep database URLs/passwords and privileged credentials in server environment/secret storage only; never expose them to browser code or logs.
+- [ ] Implement cookie-backed login/session creation, verification, renewal and revocation through the selected identity provider.
+- [ ] Add tests for custom database providers, connection failures, migration safety, session lifecycle and production configuration.
+- [ ] Document owner-controlled backups, restore, upgrades and database permissions.
+
+**Exit gate:** a clean self-hosted installation can boot using the owner's own server, own database and own authentication provider; no maintainer infrastructure or credentials are needed. Secrets stay server-side and automated tests pass.
 
 ### Milestone A — Stabilise the current dashboard UI
 
@@ -178,6 +197,16 @@ Do not enter real provider credentials into the static preview or describe a sit
 - [ ] Deploy a durable, atomic replay nonce store and connect the signer/verifier.
 - [ ] Implement routine rotation, emergency revocation, adapter acknowledgement and fail-closed leases.
 - [ ] Run live tests against a disposable Supabase project and at least one different provider; verify cross-site isolation.
+
+### Milestone 2 — First-run onboarding (backend exit gate required)
+
+Do not begin this UI until Milestone 1 is complete and its exit gate has passed.
+
+- [ ] Introduction screen explaining hosted and self-hosted ownership, including use of the owner's own server and database.
+- [ ] Terms and Privacy acceptance with explicit consent state and accessible controls.
+- [ ] Hosted versus self-hosted selection, with clear infrastructure/credential responsibilities.
+- [ ] First-login setup wizard for workspace and website registration; show only until setup is completed.
+- [ ] Website-type selection and capability-aware website switcher/Add Website flow.
 
 ### Milestone C — Live provider-neutral operations
 

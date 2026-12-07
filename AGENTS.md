@@ -7,6 +7,8 @@ Before changing this repository, read **[docs/PRODUCT_PLAN.md](docs/PRODUCT_PLAN
 - This is a standalone, reusable Universal Admin Dashboard. It is not embedded in or injected into customer websites.
 - Each website owner independently installs/configures a server-side adapter in that website's trusted codebase.
 - Bring Your Own Backend: provider selection is per site; no provider is mandatory.
+- Self-hosted mode must support the owner's own database server for the dashboard control plane; Supabase is optional. Treat this as distinct from each connected website's application database.
+- Do not mark own-database support complete until a real database adapter, migrations, TLS/secret handling, connection health checks and integration/isolation tests exist.
 - Do not promise automatic compatibility with every website. Each site needs a supported adapter/integration method, permissions and a suitable server/runtime.
 - Provider credentials and privileged keys stay server-side. Never expose them to browser JavaScript, `localStorage`, URLs or logs.
 - Capabilities describe support; they do not grant permission. Enforce actor, workspace, site, role and operation authorization server-side on every request.
@@ -19,6 +21,7 @@ Before changing this repository, read **[docs/PRODUCT_PLAN.md](docs/PRODUCT_PLAN
 1. Inspect the current branch, working tree, recent commits, open PRs and their base/head relationships before editing. Do not assume an earlier conversation's branch or PR state is still current.
 2. Read the relevant source and tests; verify documentation claims against code.
 3. Work incrementally. Preserve the standalone/BYOB architecture and avoid broad rewrites without evidence.
+3a. Complete and test the backend foundation (server runtime, owner-managed database provider, authentication/session lifecycle, workspace registry and tenant isolation) before starting first-run onboarding UI.
 4. Add regression tests for behavior changes, especially authentication, tenant isolation, input validation, provider boundaries, cache invalidation and pairing.
 5. Run the actual test/check commands. If npm is unavailable, run the equivalent Node commands and say so. Never invent test outcomes.
 6. Update the relevant Markdown documentation and `docs/PRODUCT_PLAN.md` when implementation status or architecture changes. Mark a feature complete only when the code, tests and deployment evidence support it.
