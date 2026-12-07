@@ -66,7 +66,7 @@ The dashboard browser should call only the dashboard's same-origin API. The dash
 - Generic table/form CRUD shell driven by resource configuration and REST endpoint templates.
 - Demo mode with sample data in browser `localStorage`; this is for interface exploration, not real authentication.
 - Website registration scratchpad in `js/site-registry.js`: HTTPS URL, display name, provider label and optional repository reference. Metadata is stored in browser `localStorage`, not in an authenticated multi-user registry.
-- Non-demo API path in `js/api.js` for a configured REST API. A user-entered bearer/API token is stored in tab-scoped `sessionStorage`; it remains accessible to page JavaScript and is not a secure server-side session. The API client does not implement the platform's production identity/control plane.
+- Non-demo API path for a configured REST API. Live browser authentication uses server-managed HttpOnly cookies; bearer/API-key tokens are not stored in browser storage or rendered into the DOM. The optional Supabase Edge Function now implements cookie issuance, refresh, CSRF and local logout, but it remains undeployed and unverified. Other backends must implement the same contract.
 - Modal focus handling, page scroll lock, keyboard focus trapping, responsive navigation and reduced-motion CSS.
 - The Overview is now a generic workspace summary driven by the local `viewResources.overview` configuration. Shipped sample resources remain demo-shaped (`users`, `orders`, `posts`, `products`, `portfolio`, `tickets`), and Analytics still has content/e-commerce assumptions. Navigation and Analytics are not yet capability-driven.
 
@@ -332,3 +332,95 @@ Do not claim native platform availability until packaging, signing/update path w
 ### Release policy
 
 A GitHub Release may include only artifacts actually produced and tested for the named platform. Label source-only releases, experimental builds and unsupported platforms accurately. Do not attach placeholder installers or describe a web build as a native app. The current `v0.1.0-alpha` source release does not mean backend integration or native clients are complete.
+
+## 12. New product requirements: onboarding, deployment choice and multi-site UX
+
+**Status: proposed / documentation only.** These requirements were captured from product planning on 2026-12-07. They are not implemented features and must remain marked planned until the UI, backend contracts, tests and deployment behavior are complete.
+
+### 12.1 First-run welcome screen
+
+On first launch, show the product name (Universal Admin Dashboard) and a short set of highlighted points:
+
+- Use your own database/backend where supported.
+- Download the source and run it in your own GitHub/GitLab-based workflow, local environment or server.
+- Use a supported login provider or configure your own authentication system.
+- Website content stays in the website owner's backend; the dashboard coordinates access through adapters.
+
+The welcome screen must not describe the product's backend as a mandatory customer database. The control plane and each website's content backend are distinct.
+
+### 12.2 Consent gate
+
+Show separate Terms & Conditions and Privacy Policy links/acknowledgements. Continue remains disabled and visually neutral until all required boxes are selected; then it becomes the active blue primary action. Continue only after the user explicitly accepts.
+
+The actual legal text, age/privacy obligations, data retention, controller/processor roles, and evidence required for acceptance must be reviewed before public release. Do not present placeholder legal copy as approved terms or claim legal compliance.
+
+### 12.3 Hosted versus self-hosted choice
+
+After the consent step, ask whether the user wants to:
+
+- **Use Hosted Dashboard:** continue to the managed product sign-in/setup flow.
+- **Download & Self-Host:** open the official repository/download instructions and explain that the user must deploy and configure the application themselves.
+
+Self-hosting means an independent deployment. The operator chooses and controls their hosting, database, authentication provider and server-side secrets. It must not silently call the maintainer's Supabase project, consume the maintainer's credits, or store the operator's customer data in the maintainer's control plane. GitHub/GitLab hosting of source code alone is not a running backend.
+
+### 12.4 Flexible authentication and account isolation
+
+Hosted mode may provide Google and email sign-in when configured. Self-hosted deployments must be able to configure a supported auth provider (for example, Supabase Auth, Firebase Authentication or a compatible custom/OIDC provider) through a documented server-side adapter/contract.
+
+The selected trusted auth provider issues and validates sessions. The dashboard must not generate ad-hoc client-side identity tokens. Enforce authorization on the server across the hierarchy:
+
+user → workspace → site → capability/operation
+
+Every query and mutation must enforce the authenticated user's membership and the selected site boundary. UI filtering alone is not security. Use database RLS or equivalent server-side enforcement and test cross-user and cross-site denial.
+
+### 12.5 First-time setup
+
+After a user's first successful sign-in, show a one-time setup popup/wizard. Persist completion against the authenticated account and deployment so it does not appear on every login. Include a settings action to reopen setup or update the choices. Do not rely only on browser storage for security-sensitive completion or authorization state.
+
+The wizard should ask for the user's initial website count/intent (for example, one, two, three or more/future additions) and collect a display name, URL, website type and intended backend/integration approach for each initial site. This is an onboarding estimate, not a permanent limit. Users can add, remove or reconnect sites later subject to permissions.
+
+### 12.6 Website types and tailored dashboards
+
+Initial website presets:
+
+- **Blog:** posts, categories, comments/moderation and content publishing, only when the adapter supports them.
+- **Portfolio:** projects, case studies, profile/about content, galleries and contact enquiries, only when supported.
+- **E-commerce:** products, inventory, orders, customers and fulfilment, only when supported and authorized.
+- **Custom:** owner-configured modules/capabilities.
+
+A website's type selects a starting layout and terminology; it does not grant permissions or imply that a connector implements every listed feature. The dashboard must render from the selected site's verified capabilities and the current user's permissions. Different sites may therefore have visibly different dashboard navigation, summaries and editing workflows.
+
+### 12.7 Website switcher and Add Website
+
+Provide an account/workspace website switcher inspired by familiar profile switchers. Selecting a site opens only that site's dashboard context. Offer an Add Website action from the switcher. A long-press gesture may be supported on touch devices, but it must not be the only way to discover or activate the action; provide an accessible click/tap/menu alternative for keyboard and pointer users.
+
+The overview may summarize the user's own registered sites, but content, cached records, selection state and mutations must remain scoped to the active site. Switching sites must invalidate or isolate stale requests and cached data.
+
+### 12.8 Data ownership and possible future plans
+
+- The hosted control plane stores identity references and the minimum workspace, site, membership, connection and plan metadata needed to coordinate the service.
+- Customer website content remains in the customer's chosen backend. Avoid copying content into the central control plane unless a clearly documented feature requires it and the owner consents.
+- Provider credentials and signing keys remain encrypted/server-side; never expose them to browser code or source repositories.
+- Future managed-hosting credits, quotas or paid plans may be explored. Pricing, credit grants, usage metering and consent UX are undecided and must not be implied as existing behavior.
+- A customer's permission to connect a site is scoped and revocable; it is not blanket permission to access unrelated sites, accounts or data.
+
+### 12.9 Implementation sequence
+
+1. Finalize product language, consent/legal review and hosted-versus-self-hosted boundary.
+2. Define deployment configuration and supported auth-provider contract for self-hosted installations.
+3. Implement hosted identity, workspace membership and private website registry with server-side tenant isolation.
+4. Build the first-run consent/deployment chooser and one-time setup flow.
+5. Implement Add Website and accessible website switching.
+6. Add site-type presets backed by verified adapter capabilities and permissions.
+7. Add cross-user/cross-site security tests, session lifecycle tests, browser accessibility tests and live disposable-environment validation.
+8. Only then consider public launch, managed usage credits or paid tiers.
+
+### 12.10 Acceptance criteria
+
+- User A cannot list, read, edit or infer User B's workspaces/sites through API calls, identifiers, caches or browser navigation.
+- A self-hosted installation can run with its own database and auth configuration and has no hidden dependency on the maintainer's cloud credentials.
+- The consent Continue action is disabled until all required acknowledgements are selected.
+- First-time setup appears once per account/deployment and can be reopened intentionally.
+- A user can add more sites after initial onboarding and switch between them without leaking stale data.
+- Portfolio, blog, e-commerce and custom layouts show only supported and authorized modules.
+- Long-press is optional enhancement, not the only Add Website interaction.

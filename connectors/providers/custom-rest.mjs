@@ -17,9 +17,14 @@ export function createCustomRestConnector({ baseUrl, allowedHosts, token, routes
     for (const [inputKey, queryKey] of Object.entries(queryParams)) {
       if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(inputKey) || typeof queryKey !== "string" || !/^[A-Za-z][A-Za-z0-9_.-]*$/.test(queryKey)) throw new TypeError("invalid_query_mapping");
     }
-    if ((config.method === "GET" || config.method === "DELETE") && config.body !== undefined) throw new TypeError("body_not_supported_for_method");
+    const isWrite = ["POST", "PUT", "PATCH"].includes(config.method);
+    const bodyFields = config.bodyFields;
+    if (isWrite && (!Array.isArray(bodyFields) || !bodyFields.length || bodyFields.some((field) => typeof field !== "string" || !/^[A-Za-z][A-Za-z0-9_]*$/.test(field)))) {
+      throw new TypeError("write_route_requires_body_fields_allowlist");
+    }
+    if (!isWrite && (config.body !== undefined || bodyFields !== undefined)) throw new TypeError("body_not_supported_for_method");
     if (typeof config.path !== "string" || !config.path.startsWith("/") || config.path.startsWith("//") || /[%?#\\]/.test(config.path) || config.path.split("/").some((part) => part === ".." || part === ".")) throw new TypeError("invalid_fixed_route");
-    operations[operation] = async ({ input }) => {
+    const handler = async ({ input }) => {
       const basePath = base.pathname.replace(/\/$/, "");
       const url = new URL(basePath + config.path, base.origin);
       if (url.origin !== base.origin || !url.pathname.startsWith(basePath + "/")) throw new TypeError("route_outside_base");
@@ -36,16 +41,23 @@ export function createCustomRestConnector({ baseUrl, allowedHosts, token, routes
           url.searchParams.set(queryKey, text);
         }
       }
+      let body;
+      if (isWrite) {
+        const allowed = new Set(bodyFields);
+        for (const key of Object.keys(input)) if (!allowed.has(key)) throw new TypeError(`body_field_not_allowed:${key}`);
+        body = Object.fromEntries(Object.entries(input).filter(([key, value]) => allowed.has(key) && value !== undefined));
+      }
       const response = await fetchImpl(url, {
         method: config.method,
         redirect: "error",
         headers: { "authorization": `Bearer ${token}`, "content-type": "application/json", "accept": "application/json" },
-        ...(config.method === "GET" || config.method === "DELETE" ? {} : { body: JSON.stringify(input) }),
+        ...(isWrite ? { body: JSON.stringify(body) } : {}),
       });
       if (!response.ok) { const error = new Error(`upstream_error_${response.status}`); error.status = 502; throw error; }
       if (response.status === 204) return null;
       return await response.json();
     };
+    operations[operation] = isWrite ? { handler, validate(input) { for (const key of Object.keys(input)) if (!bodyFields.includes(key)) throw new TypeError(`body_field_not_allowed:${key}`); } } : handler;
   }
   return createBackendConnector({ provider: "custom-rest", operations, authorize, audit });
 }

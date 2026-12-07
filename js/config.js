@@ -34,6 +34,7 @@ window.ADMIN_CONFIG = {
   /* Endpoints may contain {resource} and {id}; they are replaced for you.    */
   api: {
     baseUrl: "https://api.example.com",
+    allowedHosts: ["api.example.com"], // exact HTTPS host allowlist for authenticated requests
     methods: { update: "PATCH" },   // use "PUT" if your API expects it
     // Enable only when your list endpoint supports these query parameters.
     pagination: {
@@ -45,10 +46,8 @@ window.ADMIN_CONFIG = {
       directionParam: "sort_dir"
     },
     auth: {
-      type: "bearer",               // "none" | "bearer" | "apikey"
-      tokenKey: "admin_token",      // localStorage key that remembers the token
-      headerName: "X-API-Key",      // used only when type is "apikey"
-      tokenField: "token"           // login response field holding the token
+      type: "cookie",               // "none" | "cookie"; cookies must be HttpOnly, Secure and SameSite
+      credentials: "include"        // use "include" for a cross-origin API with credentialed CORS
     },
     endpoints: {
       list:   "/{resource}",
@@ -57,6 +56,8 @@ window.ADMIN_CONFIG = {
       update: "/{resource}/{id}",
       remove: "/{resource}/{id}",
       login:  "/auth/login",
+      logout: "/auth/logout",
+      session: "/auth/session",
       site:   "/site/settings"
     }
   },

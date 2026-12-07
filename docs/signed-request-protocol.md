@@ -69,3 +69,9 @@ The v1 signer/verifier code and tests do not provide a live dashboard-to-site co
 ## Client platform boundary
 
 The HMAC request-signing primitive is for trusted server-to-server dashboard-to-site requests. It must never be used by the browser, Windows desktop client or future Linux/macOS/Android/iOS clients to sign privileged adapter requests. Initial client targets are web and Windows 10/11, but every client calls the dashboard API; the dashboard server performs adapter signing and verification. A desktop shell is not a trusted server.
+
+## Account and website context
+
+A successful dashboard login identifies the actor to the dashboard; it does not grant access to every registered website. The control plane must resolve workspace membership and site membership before creating a signed request. The adapter must independently verify its own site binding and authorize the exact requested operation.
+
+The website switcher is a user-interface convenience only. The server must not trust a client-selected site ID without checking the authenticated actor's membership and the paired installation. Do not place user-supplied tenant/site identity in signed context as if it were trusted; resolve it from the authenticated control plane and configured key/site registry.

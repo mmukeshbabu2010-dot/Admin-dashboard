@@ -10,9 +10,9 @@
   const API = CONFIG.api;
   const DEMO_KEY = "admin_dashboard_demo_v1";
   const SITE_KEY = "admin_dashboard_site_v1";
-  const SESSION_TOKEN_KEY = "admin_dashboard_session_token_v2";
-  // Clear the legacy persistent token key during upgrade; new tokens are tab-scoped.
-  try { localStorage.removeItem(API.auth.tokenKey); } catch (e) {}
+  // Live authentication uses server-set HttpOnly cookies; browser JavaScript never stores API tokens.
+  try { localStorage.removeItem("admin_token"); } catch (e) {}
+  try { sessionStorage.removeItem("admin_dashboard_session_token_v2"); } catch (e) {}
   const SAMPLE = window.SAMPLE_DATA || {};
 
   function clone(value) { return JSON.parse(JSON.stringify(value)); }
@@ -39,6 +39,8 @@
   function writeJSON(key, value) { writeRaw(key, JSON.stringify(value)); }
 
   let demoDB = readJSON(DEMO_KEY, null) || clone(SAMPLE);
+  let csrfToken = "";
+  let sessionRestorePromise = null;
 
   function nextId(rows, idKey) {
     const numbers = rows
@@ -111,11 +113,32 @@
 
     authRequired: function () { return !this.isDemo() && API.auth.type !== "none"; },
 
-    token: function () { try { return sessionStorage.getItem(SESSION_TOKEN_KEY) || ""; } catch (e) { return ""; } },
-    setToken: function (token) { try { if (token) sessionStorage.setItem(SESSION_TOKEN_KEY, String(token)); else sessionStorage.removeItem(SESSION_TOKEN_KEY); } catch (e) { throw new Error("Session storage is unavailable. Please enable it and try again."); } },
-    clearToken: function () { try { sessionStorage.removeItem(SESSION_TOKEN_KEY); } catch (e) {} },
+    token: function () { return ""; },
+    setToken: function () { throw new Error("Browser-managed API tokens are disabled. Configure HttpOnly cookie authentication on your backend."); },
+    clearToken: function () { csrfToken = ""; },
 
-    logout: function () { this.clearToken(); },
+    restoreSession: function () {
+      if (this.isDemo() || API.auth.type !== "cookie") return Promise.resolve(!this.authRequired());
+      if (sessionRestorePromise) return sessionRestorePromise;
+      sessionRestorePromise = (async () => {
+        try {
+          const result = await this.req("GET", API.endpoints.session || "/auth/session", { skipSessionRestore: true });
+          csrfToken = result && typeof result.csrfToken === "string" ? result.csrfToken : "";
+          return !!(result && result.authenticated && csrfToken);
+        } catch (error) {
+          csrfToken = "";
+          if (error && error.status === 401) return false;
+          throw error;
+        }
+      })();
+      return sessionRestorePromise.finally(() => { sessionRestorePromise = null; });
+    },
+
+    logout: async function () {
+      if (this.isDemo() || API.auth.type === "none") return;
+      await this.req("POST", API.endpoints.logout || "/auth/logout", { body: {} });
+      csrfToken = "";
+    },
 
     resetDemo: function () { Demo.reset(); },
 
@@ -145,16 +168,30 @@
       let route = String(path || "")
         .replace(/\{resource\}/g, resource || "")
         .replace(/\{id\}/g, encodeURIComponent(id == null ? "" : id));
-      const base = String(API.baseUrl || "").replace(/\/+$/, "");
-      return base + (route.charAt(0) === "/" ? route : "/" + route);
+      let base;
+      try { base = new URL(String(API.baseUrl || "")); } catch { throw new Error("Invalid API base URL."); }
+      const allowedHosts = Array.isArray(API.allowedHosts) ? API.allowedHosts.map((host) => String(host).toLowerCase()) : [];
+      if (base.protocol !== "https:" || base.port || base.username || base.password || base.search || base.hash ||
+          !allowedHosts.includes(base.hostname.toLowerCase())) {
+        throw new Error("API base URL must use HTTPS and an explicitly allowlisted hostname.");
+      }
+      if (!route.startsWith("/") || route.startsWith("//") || /[\\%?#]/.test(route)) throw new Error("API endpoint must be a fixed path without escapes, queries or fragments.");
+      const basePath = base.pathname.replace(/\/$/, "");
+      const target = new URL(basePath + (route.charAt(0) === "/" ? route : "/" + route), base.origin);
+      if (target.origin !== base.origin || target.search || target.hash || !target.pathname.startsWith(basePath + "/")) {
+        throw new Error("API route is outside the configured base path.");
+      }
+      return target.toString();
     },
 
-    headers: function () {
-      const headers = { "Content-Type": "application/json", Accept: "application/json" };
-      const token = this.token();
-      if (token) {
-        if (API.auth.type === "bearer") headers.Authorization = "Bearer " + token;
-        else if (API.auth.type === "apikey") headers[API.auth.headerName || "X-API-Key"] = token;
+    headers: function (method, hasBody) {
+      const headers = { Accept: "application/json" };
+      if (hasBody !== false) headers["Content-Type"] = "application/json";
+      if (!["none", "cookie"].includes(API.auth.type)) {
+        throw new Error("Only server-managed HttpOnly cookie authentication is supported in live mode.");
+      }
+      if (API.auth.type === "cookie" && !["GET", "HEAD", "OPTIONS"].includes(String(method || "GET").toUpperCase()) && csrfToken) {
+        headers["X-CSRF-Token"] = csrfToken;
       }
       return headers;
     },
@@ -178,19 +215,34 @@
 
       const response = await fetch(url, {
         method: method,
-        headers: this.headers(),
+        headers: this.headers(method, options.body !== undefined),
+        credentials: API.auth.type === "cookie" ? (API.auth.credentials || "include") : "omit",
+        redirect: "error",
         body: options.body === undefined ? undefined : JSON.stringify(options.body)
       });
 
+      const responseCsrf = response.headers && response.headers.get("x-csrf-token");
+      if (responseCsrf) csrfToken = responseCsrf;
       const text = await response.text();
       let data = null;
       try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
 
       if (!response.ok) {
+        const isAuthBootstrap = path === (API.endpoints.login || "/auth/login") ||
+          path === (API.endpoints.session || "/auth/session");
+        const csrfRejected = response.status === 403 && data && data.error === "csrf_validation_failed";
+        if ((response.status === 401 || csrfRejected) && API.auth.type === "cookie" && !options.skipSessionRestore &&
+            !options._sessionRetry && !isAuthBootstrap) {
+          const restored = await this.restoreSession();
+          if (restored) return this.req(method, path, Object.assign({}, options, { _sessionRetry: true }));
+        }
         const detail = data && (data.message || data.error || data.detail);
         const message = typeof detail === "string" ? detail : response.status + " " + response.statusText;
-        throw new Error(message);
+        const failure = new Error(message);
+        failure.status = response.status;
+        throw failure;
       }
+      if (data && typeof data.csrfToken === "string") csrfToken = data.csrfToken;
       return data;
     },
 
@@ -216,16 +268,15 @@
     },
 
     login: async function (email, password) {
-      if (this.isDemo()) {
-        this.setToken("demo-token");
-        return "demo-token";
+      if (this.isDemo()) return true;
+      if (API.auth.type !== "cookie") throw new Error("Configure HttpOnly cookie authentication on your backend before enabling live mode.");
+      csrfToken = "";
+      const result = await this.req("POST", API.endpoints.login || "/auth/login", { body: { email: email, password: password } });
+      if (!result || !result.authenticated || !csrfToken) throw new Error("The server did not establish a secure dashboard session.");
+      if (!await this.restoreSession()) {
+        throw new Error("The browser did not retain the secure session cookies. Use a same-site dashboard and API deployment or allow cookies for this site.");
       }
-      const result = await this.req("POST", API.endpoints.login, { body: { email: email, password: password } });
-      const field = API.auth.tokenField;
-      const token = result && (result[field] || result.token || result.access_token);
-      if (!token) throw new Error("Login succeeded but no token was returned.");
-      this.setToken(token);
-      return token;
+      return true;
     },
 
     normalizeList: function (result) {

@@ -16,7 +16,8 @@ function plainObject(value, label) {
 function safeInput(value, maxBytes = 64 * 1024) {
   plainObject(value, "input");
   const encoded = JSON.stringify(value);
-  if (encoded.length > maxBytes) throw new RangeError("input_too_large");
+  const encodedBytes = new TextEncoder().encode(encoded).byteLength;
+  if (encodedBytes > maxBytes) throw new RangeError("input_too_large");
   function inspect(node, depth = 0) {
     if (depth > 12) throw new RangeError("input_too_deep");
     if (!node || typeof node !== "object") return;
@@ -99,6 +100,6 @@ export function pickAllowedFields(input, fields, { required = [] } = {}) {
 }
 
 export function safeIdentifier(value) {
-  if (typeof value !== "string" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(value)) throw new TypeError("invalid_identifier");
+  if (typeof value !== "string" || RESERVED_KEYS.has(value) || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(value)) throw new TypeError("invalid_identifier");
   return value;
 }

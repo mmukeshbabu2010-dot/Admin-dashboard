@@ -38,3 +38,9 @@ See [`../../docs/signed-request-protocol.md`](../../docs/signed-request-protocol
 ## Client compatibility
 
 This example adapter is independent of dashboard client platform. Initial client targets are web and Windows 10/11; Linux, macOS, Android and iOS are future targets. All clients communicate with the dashboard server, which alone communicates with this adapter using the server-side signing protocol. Do not call this adapter directly from a desktop or mobile client.
+
+## Multi-user and self-hosted deployment notes
+
+This example is intended to run inside the website owner's trusted server environment. A self-hosted dashboard operator must supply their own database, auth provider, server secrets, per-site key lookup, durable replay store and authorization implementation. Do not copy credentials from another deployment or rely on the repository maintainer's cloud project.
+
+Dashboard login and site ownership are separate. Resolve the authenticated actor and exact site from trusted server-side context, then authorize every operation. The future portfolio/blog/e-commerce/custom dashboard presets do not add capabilities to this read-only example; it still exposes only the two GET endpoints listed above.
