@@ -5,6 +5,7 @@ import { loadDashboardServerConfig } from "../server/config.mjs";
 const baseEnv = (overrides = {}) => ({
   NODE_ENV: "development", DASHBOARD_DEPLOYMENT_MODE: "self-hosted",
   DASHBOARD_CONTROL_PLANE_PROVIDER: "custom", DASHBOARD_AUTH_PROVIDER: "custom",
+  DASHBOARD_DATABASE_PROVIDER: "postgres", DASHBOARD_DATABASE_URL: "postgres://dashboard:secret@localhost:5432/dashboard",
   DASHBOARD_PUBLIC_ORIGIN: "http://localhost:4173",
   DASHBOARD_AUTH_ADAPTER_MODULE: "./adapters/identity.mjs",
   DASHBOARD_CONTROL_PLANE_ADAPTER_MODULE: "./adapters/control-plane.mjs", ...overrides
@@ -14,6 +15,8 @@ test("self-hosted mode accepts owner-supplied auth and control-plane adapters", 
   const config = loadDashboardServerConfig(baseEnv());
   assert.equal(config.selfHosted, true); assert.equal(config.hosted, false);
   assert.equal(config.identity.provider, "custom"); assert.equal(config.controlPlane.provider, "custom");
+  assert.equal(config.database.provider, "postgres"); assert.equal(config.database.sslMode, "disable");
+  assert.equal(config.database.poolMax, 10); assert.equal(config.database.connectionTimeoutMillis, 5000);
   assert.deepEqual(config.allowedOrigins, ["http://localhost:4173"]); assert.equal(config.session.httpOnly, true);
 });
 
@@ -54,4 +57,35 @@ test("production Supabase config exposes configured provider credentials to serv
   }));
   assert.equal(config.session.secure, true); assert.equal(config.identity.supabase.anonKey, "anon-key");
   assert.equal(config.controlPlane.supabase.serviceRoleKey, "server-only-service-key");
+});
+
+
+test("self-hosted config accepts a custom owner-managed database adapter", () => {
+  const config = loadDashboardServerConfig(baseEnv({
+    DASHBOARD_DATABASE_PROVIDER: "custom", DASHBOARD_DATABASE_URL: undefined,
+    DASHBOARD_DATABASE_ADAPTER_MODULE: "./adapters/database.mjs"
+  }));
+  assert.equal(config.database.provider, "custom");
+  assert.equal(config.database.adapterModule, "./adapters/database.mjs");
+  assert.equal(config.database.connectionString, null);
+});
+
+test("remote production PostgreSQL requires verified TLS", () => {
+  const production = baseEnv({
+    NODE_ENV: "production", DASHBOARD_PUBLIC_ORIGIN: "https://dashboard.example",
+    DASHBOARD_SESSION_SECRET: "01234567890123456789012345678901",
+    DASHBOARD_DATABASE_URL: "postgres://dashboard:secret@db.example.com:5432/dashboard"
+  });
+  assert.equal(loadDashboardServerConfig(production).database.sslMode, "verify-full");
+  assert.throws(() => loadDashboardServerConfig({ ...production, DASHBOARD_DATABASE_SSL: "disable" }), /require TLS certificate verification/);
+});
+
+test("database URL SSL mode must not override the explicit TLS policy", () => {
+  assert.throws(() => loadDashboardServerConfig(baseEnv({
+    DASHBOARD_DATABASE_URL: "postgres://dashboard:secret@localhost:5432/dashboard?sslmode=require"
+  })), /sslmode must match/);
+});
+
+test("managed database mode requires the optional Supabase control plane", () => {
+  assert.throws(() => loadDashboardServerConfig(baseEnv({ DASHBOARD_DATABASE_PROVIDER: "managed" })), /requires DASHBOARD_CONTROL_PLANE_PROVIDER=supabase/);
 });

@@ -1,6 +1,7 @@
 const DEPLOYMENT_MODES = new Set(["hosted", "self-hosted"]);
 const CONTROL_PLANE_PROVIDERS = new Set(["supabase", "custom"]);
 const AUTH_PROVIDERS = new Set(["supabase", "custom", "none"]);
+const DATABASE_PROVIDERS = new Set(["postgres", "custom", "managed"]);
 
 function value(env, key) {
   const result = String(env[key] ?? "").trim();
@@ -44,10 +45,12 @@ export function loadDashboardServerConfig(env = process.env) {
   const deploymentMode = required(env, "DASHBOARD_DEPLOYMENT_MODE", errors);
   const controlPlaneProvider = required(env, "DASHBOARD_CONTROL_PLANE_PROVIDER", errors);
   const authProvider = required(env, "DASHBOARD_AUTH_PROVIDER", errors);
+  const databaseProvider = required(env, "DASHBOARD_DATABASE_PROVIDER", errors);
 
   if (deploymentMode && !DEPLOYMENT_MODES.has(deploymentMode)) errors.push("DASHBOARD_DEPLOYMENT_MODE must be hosted or self-hosted");
   if (controlPlaneProvider && !CONTROL_PLANE_PROVIDERS.has(controlPlaneProvider)) errors.push("DASHBOARD_CONTROL_PLANE_PROVIDER must be supabase or custom");
   if (authProvider && !AUTH_PROVIDERS.has(authProvider)) errors.push("DASHBOARD_AUTH_PROVIDER must be supabase, custom or none");
+  if (databaseProvider && !DATABASE_PROVIDERS.has(databaseProvider)) errors.push("DASHBOARD_DATABASE_PROVIDER must be postgres, custom or managed");
 
   const publicOrigin = parseOrigin(required(env, "DASHBOARD_PUBLIC_ORIGIN", errors), "DASHBOARD_PUBLIC_ORIGIN", production, errors);
   const allowedOriginsInput = value(env, "DASHBOARD_ALLOWED_ORIGINS");
@@ -60,6 +63,44 @@ export function loadDashboardServerConfig(env = process.env) {
     errors.push("DASHBOARD_SESSION_SECRET must contain at least 32 bytes in production");
   } else if (sessionSecret && Buffer.byteLength(sessionSecret, "utf8") < 32) {
     errors.push("DASHBOARD_SESSION_SECRET must contain at least 32 bytes when provided");
+  }
+
+  let databaseConnectionString = null;
+  let databaseSslMode = null;
+  let databaseAdapterModule = null;
+  let databasePoolMax = 10;
+  let databaseConnectionTimeoutMillis = 5000;
+  if (databaseProvider === "postgres") {
+    const rawDatabaseUrl = required(env, "DASHBOARD_DATABASE_URL", errors);
+    let parsedDatabaseUrl = null;
+    if (rawDatabaseUrl) {
+      try {
+        parsedDatabaseUrl = new URL(rawDatabaseUrl);
+        if (!["postgres:", "postgresql:"].includes(parsedDatabaseUrl.protocol) || !parsedDatabaseUrl.hostname || !parsedDatabaseUrl.pathname || parsedDatabaseUrl.pathname === "/") {
+          errors.push("DASHBOARD_DATABASE_URL must be a PostgreSQL URL with a host and database name");
+        } else databaseConnectionString = rawDatabaseUrl;
+      } catch { errors.push("DASHBOARD_DATABASE_URL must be a valid PostgreSQL URL"); }
+    }
+    const localDatabase = parsedDatabaseUrl && ["localhost", "127.0.0.1", "::1", "[::1]"].includes(parsedDatabaseUrl.hostname);
+    databaseSslMode = value(env, "DASHBOARD_DATABASE_SSL") || (production && !localDatabase ? "verify-full" : "disable");
+    if (!["disable", "verify-full"].includes(databaseSslMode)) errors.push("DASHBOARD_DATABASE_SSL must be disable or verify-full");
+    if (production && !localDatabase && databaseSslMode !== "verify-full") errors.push("Remote production PostgreSQL connections require TLS certificate verification");
+    const urlSslMode = parsedDatabaseUrl?.searchParams.get("sslmode");
+    if (urlSslMode && urlSslMode !== databaseSslMode) errors.push("DASHBOARD_DATABASE_URL sslmode must match DASHBOARD_DATABASE_SSL");
+    const poolMaxInput = value(env, "DASHBOARD_DATABASE_POOL_MAX");
+    if (poolMaxInput) {
+      databasePoolMax = Number(poolMaxInput);
+      if (!Number.isInteger(databasePoolMax) || databasePoolMax < 1 || databasePoolMax > 50) errors.push("DASHBOARD_DATABASE_POOL_MAX must be an integer from 1 to 50");
+    }
+    const timeoutInput = value(env, "DASHBOARD_DATABASE_CONNECTION_TIMEOUT_MS");
+    if (timeoutInput) {
+      databaseConnectionTimeoutMillis = Number(timeoutInput);
+      if (!Number.isInteger(databaseConnectionTimeoutMillis) || databaseConnectionTimeoutMillis < 1000 || databaseConnectionTimeoutMillis > 30000) errors.push("DASHBOARD_DATABASE_CONNECTION_TIMEOUT_MS must be an integer from 1000 to 30000");
+    }
+  } else if (databaseProvider === "custom") {
+    databaseAdapterModule = requiredModule(env, "DASHBOARD_DATABASE_ADAPTER_MODULE", errors);
+  } else if (databaseProvider === "managed" && controlPlaneProvider !== "supabase") {
+    errors.push("DASHBOARD_DATABASE_PROVIDER=managed requires DASHBOARD_CONTROL_PLANE_PROVIDER=supabase");
   }
 
   let supabaseUrl = null;
@@ -91,6 +132,7 @@ export function loadDashboardServerConfig(env = process.env) {
     publicOrigin, allowedOrigins: Object.freeze([...new Set(allowedOrigins)]),
     session: Object.freeze({ secret: sessionSecret, cookieName: value(env, "DASHBOARD_SESSION_COOKIE") || "dashboard_session", httpOnly: true, sameSite: "Lax", secure: production }),
     identity: Object.freeze({ provider: authProvider, adapterModule: authAdapterModule, supabase: authProvider === "supabase" ? Object.freeze({ url: supabaseUrl, anonKey: supabaseAnonKey }) : null }),
+    database: Object.freeze({ provider: databaseProvider, adapterModule: databaseAdapterModule, connectionString: databaseConnectionString, sslMode: databaseSslMode, poolMax: databasePoolMax, connectionTimeoutMillis: databaseConnectionTimeoutMillis }),
     controlPlane: Object.freeze({ provider: controlPlaneProvider, adapterModule: controlPlaneAdapterModule, supabase: controlPlaneProvider === "supabase" ? Object.freeze({ url: supabaseUrl, anonKey: supabaseAnonKey, serviceRoleKey: supabaseServiceRoleKey }) : null })
   });
 }
