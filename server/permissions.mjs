@@ -50,10 +50,15 @@ const LEGACY_ROLE_ACTIONS = Object.freeze({
 });
 
 export function canPerform({ role, permissions, status = "active", siteId = null, resource, action, now = Date.now() } = {}) {
-  if (status !== "active" || typeof resource !== "string" || !RESOURCE.test(resource) || typeof action !== "string") return false;
+  if (status !== "active" || typeof resource !== "string" || !RESOURCE.test(resource) || !ACTIONS.has(action)) return false;
   if (role === "owner") return true;
   if (OWNER_ONLY_RESOURCES.some((protectedResource) => resource === protectedResource || resource.startsWith(protectedResource + "."))) return false;
-  if (permissions && isRecord(permissions) && Object.keys(permissions).length) {
+  if (permissions !== undefined && permissions !== null) {
+    if (!isRecord(permissions)) return false;
+    if (!Object.keys(permissions).length) {
+      const allowed = LEGACY_ROLE_ACTIONS[role];
+      return Boolean(allowed && (allowed.has("*") || allowed.has(action)));
+    }
     let policy;
     try { policy = validatePermissionPolicy(permissions); } catch { return false; }
     if (policy.expiresAt && Date.parse(policy.expiresAt) <= now) return false;

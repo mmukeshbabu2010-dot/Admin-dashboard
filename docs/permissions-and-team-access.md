@@ -22,6 +22,8 @@ Supported delegated actions include read, create, update, delete, publish, unpub
 - Deny by default; authorization is evaluated on the server for every protected operation.
 - Workspace membership and selected website scope are separate checks.
 - A site-specific restriction cannot expand workspace access.
+- An empty site-level policy inherits the workspace custom policy; a non-empty site-level policy may narrow it, but never expand it. Both workspace and site membership status must be active.
+- Site listings apply the same per-site authorization checks as site-scoped operations; suspended or out-of-scope memberships are not listed.
 - Suspended memberships and expired policies are denied.
 - The owner retains ownership authority; delegated admins cannot transfer ownership or manage owner-only security credentials.
 - Permission updates and membership changes must create audit events.
@@ -33,6 +35,8 @@ Supported delegated actions include read, create, update, delete, publish, unpub
 - Added a versioned permission-policy validator and authorization evaluator.
 - Added migration columns for workspace and site membership permissions and suspension state.
 - Added focused tests for explicit grants, selected-site scope, expiry, suspension, owner-only boundaries, legacy role compatibility and invalid policies.
+- Site listings now filter by site membership status and policy. Empty site policies inherit workspace grants; explicit site policies can narrow them. Site creation is limited to owners/admins unless a custom policy explicitly grants the operation.
+- Credentialed CORS responses use only a matched configured origin, including preflight responses.
 
 ## Not implemented yet
 

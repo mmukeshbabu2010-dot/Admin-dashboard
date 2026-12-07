@@ -55,7 +55,12 @@ export function createPostgresControlPlane({ database } = {}) {
         [siteId, userId]
       );
       const siteRow = siteMembership.rows?.[0];
-      if (siteRow && !canPerform({ role: siteRow.role, permissions: siteRow.permissions || {}, status: siteRow.status || "active", siteId, resource, action })) return false;
+      if (siteRow) {
+        const sitePermissions = siteRow.permissions && Object.keys(siteRow.permissions).length
+          ? siteRow.permissions
+          : membership.permissions;
+        if (!canPerform({ role: siteRow.role, permissions: sitePermissions || {}, status: siteRow.status || "active", siteId, resource, action })) return false;
+      }
     }
     return true;
   }
@@ -95,8 +100,13 @@ export function createPostgresControlPlane({ database } = {}) {
       [userId, workspaceId]
     );
     const rows = result.rows || [];
-    const membership = await getWorkspaceMembership(userId, workspaceId);
-    return Object.freeze(rows.filter((row) => canPerform({ ...membership, siteId: row.id, resource: "sites.registry", action: "read" })).map((row) => safeRow(row)));
+    const visibleRows = await Promise.all(rows.map(async (row) => {
+      const allowed = await can(userId, workspaceId, {
+        siteId: row.id, resource: "sites.registry", action: "read"
+      });
+      return allowed ? safeRow(row) : null;
+    }));
+    return Object.freeze(visibleRows.filter(Boolean));
   }
   async function createSite({ userId, workspaceId, name, siteUrl } = {}) {
     validUserId(userId);
@@ -112,7 +122,10 @@ export function createPostgresControlPlane({ database } = {}) {
       const membership = await query("select role, permissions, status from dashboard_workspace_memberships where workspace_id = $1 and user_id = $2 for update", [workspaceId, userId]);
       const member = membership.rows?.[0];
       if (!member) throw httpError(404, "workspace_not_found");
-      if (!canPerform({ role: member.role, permissions: member.permissions || {}, status: member.status || "active", resource: "sites.registry", action: "create" })) throw httpError(403, "forbidden");
+      const hasCustomPolicy = member.permissions && Object.keys(member.permissions).length > 0;
+      const canCreateSite = member.role === "owner" || member.role === "admin" ||
+        (hasCustomPolicy && canPerform({ role: member.role, permissions: member.permissions, status: member.status || "active", resource: "sites.registry", action: "create" }));
+      if (!canCreateSite || member.status !== "active") throw httpError(403, "forbidden");
       const inserted = await query(
         "insert into dashboard_sites (workspace_id, name, site_url, domain, created_by) values ($1, $2, $3, $4, $5) returning id, name, site_url, domain, status, created_at, updated_at",
         [workspaceId, cleanName, normalizedUrl, domain, userId]
@@ -127,7 +140,7 @@ export function createPostgresControlPlane({ database } = {}) {
   async function getSiteMembership(userId, siteId) {
     validUserId(userId);
     const result = await database.query(
-      "select coalesce(sm.role, wm.role) as role, coalesce(sm.permissions, wm.permissions) as permissions, coalesce(sm.status, wm.status) as status from dashboard_sites s join dashboard_workspace_memberships wm on wm.workspace_id = s.workspace_id left join dashboard_site_memberships sm on sm.site_id = s.id and sm.user_id = $1 where s.id = $2 and wm.user_id = $1 and wm.status = 'active'",
+      "select coalesce(sm.role, wm.role) as role, case when sm.permissions is not null and sm.permissions <> '{}'::jsonb then sm.permissions else wm.permissions end as permissions, coalesce(sm.status, wm.status) as status from dashboard_sites s join dashboard_workspace_memberships wm on wm.workspace_id = s.workspace_id left join dashboard_site_memberships sm on sm.site_id = s.id and sm.user_id = $1 where s.id = $2 and wm.user_id = $1 and wm.status = 'active'",
       [userId, siteId]
     );
     const row = result.rows?.[0];

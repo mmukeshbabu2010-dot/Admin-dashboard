@@ -71,7 +71,7 @@ npm test
 npm run check
 ```
 
-If npm is unavailable, the equivalent test command is `node --test tests/*.mjs`; run `node --check` on the files listed in `package.json`'s `check` script.
+If npm is unavailable, the equivalent test command is `node --test tests/*.mjs`; run `node --check` on the files listed in `package.json`'s `check` script. GitHub Actions also runs the test and syntax-check commands on Node.js 20 and 22 for pull requests and pushes to `main`.
 
 
 ## Run the self-hosted backend (PostgreSQL)

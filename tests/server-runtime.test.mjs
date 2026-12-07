@@ -48,8 +48,8 @@ function makeRuntime(overrides = {}) {
   };
   return createDashboardRuntime({ env, database, identity, controlPlane, ...overrides }).then((runtime) => ({ runtime, sessions, revoked, calls }));
 }
-async function start() {
-  const fixture = await makeRuntime();
+async function start(overrides = {}) {
+  const fixture = await makeRuntime(overrides);
   const address = await fixture.runtime.start({ port: 0, host: "127.0.0.1" });
   const base = "http://127.0.0.1:" + address.port;
   return { ...fixture, base, async close() { await fixture.runtime.close(); } };
@@ -251,5 +251,21 @@ test("sessions nearing expiry are renewed and the previous session is revoked", 
     assert.notEqual(newId, oldId);
     assert.equal(app.sessions.has(oldId), false);
     assert.equal(app.sessions.has(newId), true);
+  } finally { await app.close(); }
+});
+
+test("credentialed CORS reflects only a configured origin for requests and preflight", async () => {
+  const secondOrigin = "https://app.example.com";
+  const app = await start({ env: { ...env, DASHBOARD_ALLOWED_ORIGINS: ORIGIN + "," + secondOrigin } });
+  try {
+    const preflight = await fetch(app.base + "/api/auth/login", {
+      method: "OPTIONS", headers: { origin: secondOrigin, "access-control-request-method": "POST" }
+    });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get("access-control-allow-origin"), secondOrigin);
+    assert.equal(preflight.headers.get("access-control-allow-credentials"), "true");
+    const nullOrigin = await fetch(app.base + "/api/auth/me", { headers: { origin: "null" } });
+    assert.equal(nullOrigin.status, 403);
+    assert.equal(nullOrigin.headers.get("access-control-allow-origin"), null);
   } finally { await app.close(); }
 });

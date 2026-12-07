@@ -221,17 +221,19 @@ export async function createDashboardRuntime({
 
   const server = createServer(async (request, response) => {
     const origin = request.headers.origin;
-    const originAllowed = !origin || config.allowedOrigins.includes(origin);
-    if (!originAllowed) return json(response, 403, { error: "origin_not_allowed" });
-    if (origin) {
-      response.setHeader("access-control-allow-origin", origin);
+    const allowedOrigin = origin
+      ? config.allowedOrigins.find((configuredOrigin) => configuredOrigin === origin)
+      : null;
+    if (origin && !allowedOrigin) return json(response, 403, { error: "origin_not_allowed" });
+    if (allowedOrigin) {
+      response.setHeader("access-control-allow-origin", allowedOrigin);
       response.setHeader("access-control-allow-credentials", "true");
       response.setHeader("vary", "Origin");
     }
     if (request.method === "OPTIONS") {
-      if (!origin) return json(response, 403, { error: "origin_required" });
+      if (!allowedOrigin) return json(response, 403, { error: "origin_required" });
       response.writeHead(204, {
-        "access-control-allow-origin": origin,
+        "access-control-allow-origin": allowedOrigin,
         "access-control-allow-credentials": "true",
         "access-control-allow-methods": "GET, POST, OPTIONS",
         "access-control-allow-headers": "content-type",

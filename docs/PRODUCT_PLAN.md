@@ -140,7 +140,7 @@ The `foundation/deployment-auth-abstraction` branch now adds:
 - Forward-only migrations for dashboard workspace/site data and PostgreSQL users/sessions.
 - `package.json`, `.env.example`, `README.md` and `docs/deployment-modes.md` now document the server start command and owner-managed setup.
 
-Focused automated tests cover the configuration, PostgreSQL adapter, identity provider, control-plane SQL boundaries and HTTP routes. They use fake/injected database providers; live PostgreSQL connectivity, remote TLS and production deployment are still unverified. The static dashboard UI is not yet connected to these APIs. Supabase configuration validation remains, but Supabase runtime adapters are not yet implemented.
+Focused automated tests cover the configuration, PostgreSQL adapter, identity provider, control-plane SQL boundaries and HTTP routes. They use fake/injected database providers; live PostgreSQL connectivity, remote TLS and production deployment are still unverified. The static dashboard UI is not yet connected to these APIs. Supabase configuration validation remains, but Supabase runtime adapters are not yet implemented. The backend authorization layer also enforces the supported action catalog even for wildcard grants, fails closed on malformed stored policies, applies site membership restrictions to site listings, inherits workspace grants when a site policy is empty, and allows an explicit site policy to narrow workspace grants. Credentialed CORS responses emit only an origin matched from the configured allowlist. The regression suite includes these boundaries.
 
 ## 4. What is not implemented or not proven
 

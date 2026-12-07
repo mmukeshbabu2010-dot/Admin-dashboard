@@ -57,3 +57,17 @@ test("wildcard grants cannot delegate owner-only security or ownership operation
 test("custom policy action vocabulary rejects secret-management operations", () => {
   assert.throws(() => validatePermissionPolicy({ ...policy, grants: { "security.credentials": ["rotate_secrets"] } }), /unknown/i);
 });
+
+test("wildcard grants cannot authorize actions outside the supported action catalog", () => {
+  const broad = {
+    version: 1, websites: { mode: "all", ids: [] }, grants: { "*": ["*"] }
+  };
+  assert.equal(canPerform({ role: "admin", permissions: broad, resource: "cms.posts", action: "read" }), true);
+  assert.equal(canPerform({ role: "admin", permissions: broad, resource: "cms.posts", action: "rotate_secrets" }), false);
+  assert.equal(canPerform({ role: "owner", resource: "cms.posts", action: "transfer_ownership" }), false);
+});
+
+test("malformed stored permission values fail closed instead of falling back to role presets", () => {
+  assert.equal(canPerform({ role: "admin", permissions: [], resource: "cms.posts", action: "delete" }), false);
+  assert.equal(canPerform({ role: "admin", permissions: "invalid", resource: "cms.posts", action: "delete" }), false);
+});
