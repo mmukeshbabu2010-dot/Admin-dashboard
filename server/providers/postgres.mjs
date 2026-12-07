@@ -42,7 +42,7 @@ export function createPostgresDatabase({
     throw new Error("Remote production PostgreSQL connections require TLS certificate verification");
   }
   const querySslMode = url.searchParams.get("sslmode");
-  if (querySslMode && querySslMode !== mode && !(querySslMode === "require" && mode === "verify-full")) {
+  if (querySslMode && querySslMode !== mode) {
     throw new Error("PostgreSQL URL sslmode conflicts with DASHBOARD_DATABASE_SSL");
   }
 

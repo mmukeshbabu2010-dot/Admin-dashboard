@@ -49,6 +49,7 @@ test("remote production PostgreSQL requires verified TLS", () => {
   assert.throws(() => createPostgresDatabase({ Pool: harness.Pool, connectionString: remote, production: true, sslMode: "disable" }), /require TLS certificate verification/);
   const db = createPostgresDatabase({ Pool: harness.Pool, connectionString: remote, production: true, sslMode: "verify-full" });
   assert.equal(db.sslMode, "verify-full");
+  assert.throws(() => createPostgresDatabase({ Pool: harness.Pool, connectionString: remote + "?sslmode=require", production: true, sslMode: "verify-full" }), /sslmode conflicts/);
 });
 
 test("migration runner applies each migration once and records it transactionally", async () => {
