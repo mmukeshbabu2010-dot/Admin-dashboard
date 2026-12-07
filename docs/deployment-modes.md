@@ -1,65 +1,83 @@
 # Deployment Modes and Provider Configuration
 
-**Status: partial backend foundation.** Server configuration validates hosted/self-hosted modes, independent identity/control-plane providers and owner database settings. The first direct PostgreSQL adapter and provider-neutral control-plane schema have focused unit coverage. HTTP runtime wiring, live database integration, persistent sessions, the complete control-plane service and production deployment remain outstanding.
+**Status: backend runtime implemented; live deployment verification pending.** The Node HTTP server now loads configured providers, validates the owner-managed database, applies migrations, serves health/auth/workspace/site routes and closes its database pool cleanly. Built-in PostgreSQL database, identity and control-plane providers are available. Automated tests use injected fake database providers; no live PostgreSQL/TLS deployment has been verified.
 
 ## Deployment choices
 
 | Mode | Runtime and ownership | Credentials and data |
 |---|---|---|
-| Hosted | The platform operator runs the dashboard server and its control plane | Platform-managed infrastructure credentials stay on the server; each customer site still keeps its own backend and adapter secrets |
-| Self-hosted | The owner downloads the source and runs it on their own server/runtime | The owner supplies their database/control-plane adapter, identity provider, session secret, hosting and provider credentials |
+| Hosted | The platform operator runs the dashboard server and control plane | Platform-managed infrastructure credentials stay on the server; each customer site still keeps its own backend and adapter secrets |
+| Self-hosted | The owner runs this Node server on their own server/runtime | The owner supplies the PostgreSQL database, session/bootstrap secrets, hosting and any optional custom provider credentials |
 
 GitHub/GitLab stores source and history; it is not, by itself, a server runtime or database. A self-hosted installation must be deployed to a server or supported hosting runtime.
 
-## Owner-managed database
+## Built-in PostgreSQL providers
 
-A self-hosted dashboard owner must be able to connect the dashboard control plane to a database running on their own server or infrastructure. This is separate from the backend/database used by each website they connect. The owner chooses, provisions, secures, backs up and pays for their own database and server.
+- `DASHBOARD_DATABASE_PROVIDER=postgres`: uses the owner's PostgreSQL database through the `pg` Pool package.
+- `DASHBOARD_CONTROL_PLANE_PROVIDER=postgres`: stores dashboard workspaces, memberships, site registry and audit events in that PostgreSQL database.
+- `DASHBOARD_AUTH_PROVIDER=postgres`: stores the initial dashboard owner and persistent sessions in the same dashboard database. Passwords are hashed with Node's scrypt implementation; session IDs are opaque UUIDs signed into HttpOnly cookies.
 
-The first direct database adapter is PostgreSQL. It accepts the owner's server-side `pg.Pool` implementation by injection, so the dashboard core does not force a database package on every installation. MySQL/MariaDB and SQLite are not yet supported by this direct adapter and must be added as separately tested implementations.
+This dashboard control-plane database is separate from every connected website's own application database. The dashboard stores only workspace/site metadata and identity/session records; connected-site content stays in each website's backend.
 
-The PostgreSQL adapter includes URL validation, a health check, parameterized query access for trusted server modules, transaction handling, an advisory-lock-protected migration runner with per-migration transactions, and pool shutdown. Remote production connections require TLS certificate verification. The provider-neutral starter schema stores workspace/site metadata and audit events; user IDs are opaque subjects from the independently selected identity provider.
+### First-owner setup
 
-### Database environment settings
+Set `DASHBOARD_AUTH_BOOTSTRAP_TOKEN` to a random value of at least 32 bytes (generate it with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`). Set a separate `DASHBOARD_SESSION_SECRET` of at least 32 random bytes for production. After the server starts, call `POST /api/auth/bootstrap` once with `{ token, email, password }` and an allowed `Origin`. Passwords must be 12–128 characters. The provider uses a PostgreSQL transaction and advisory lock to ensure only one initial owner is created. The bootstrap token is never returned; remove or rotate it after setup. There is no public registration endpoint.
 
-- `DASHBOARD_DATABASE_PROVIDER=postgres`: use the owner's PostgreSQL server and set `DASHBOARD_DATABASE_URL` in the server environment/secret manager.
-- `DASHBOARD_DATABASE_SSL=verify-full`: required for remote production PostgreSQL. `disable` is intended only for local development.
-- `DASHBOARD_DATABASE_POOL_MAX`: optional pool size from 1 to 50 (default 10).
-- `DASHBOARD_DATABASE_CONNECTION_TIMEOUT_MS`: optional connection timeout from 1000 to 30000 ms (default 5000).
-- `DASHBOARD_DATABASE_PROVIDER=custom`: load the owner-supplied `DASHBOARD_DATABASE_ADAPTER_MODULE`.
-- `DASHBOARD_DATABASE_PROVIDER=managed`: use only with the optional Supabase control-plane provider; it is not the self-hosted owner's direct database adapter.
+The initial identity slice does not yet include password reset, email verification, team invitations or an account-management UI. Additional users should not be inserted casually; use a reviewed identity-administration workflow or a custom identity provider.
 
-The connection URL is returned only in the server configuration object. It must never be copied into browser configuration, logs, source control or user-facing error messages. Never accept a database URL supplied by a browser request.
+### Session and HTTP behavior
 
-**Important limitation:** this is a unit-tested adapter/configuration slice, not a live database deployment. A real PostgreSQL server, live TLS certificate, connection pooling under load, backup/restore and cross-tenant integration tests have not yet been verified.
+- `POST /api/auth/login` verifies credentials and issues a signed `HttpOnly; SameSite=Lax` cookie. Production cookies also set `Secure`.
+- `GET /api/auth/me` validates both the cookie signature/expiry and the persistent session record. Sessions are renewed near expiry.
+- `POST /api/auth/logout` revokes the database session and expires the cookie.
+- Mutating routes require an allowed `Origin`; JSON bodies are capped at 16 KiB.
+- Authentication endpoints are limited to 10 attempts per client address per 15 minutes in each server process. This is not a distributed limiter; production deployments with multiple instances must also configure rate limiting at a trusted reverse proxy.
+- Internal provider/SQL error details are not returned to clients.
 
-## Independent provider choices
+## API routes currently implemented
 
-Authentication, database connectivity and workspace/site service logic are separate boundaries:
-- Identity providers authenticate users and manage sessions.
-- The dashboard database provider owns the dashboard's database connection and migration lifecycle.
-- The control-plane service maps workspace/site operations to the selected storage provider.
+| Method | Route | Access |
+|---|---|---|
+| `GET` | `/healthz` | Public; reports only ready/unavailable |
+| `POST` | `/api/auth/bootstrap` | One-time bootstrap token; only supported by providers exposing `bootstrap` |
+| `POST` | `/api/auth/login` | Public credentials endpoint |
+| `POST` | `/api/auth/logout` | Revokes current session when present |
+| `GET` | `/api/auth/me` | Authenticated |
+| `GET`, `POST` | `/api/workspaces` | Authenticated; creation assigns creator as owner |
+| `GET`, `POST` | `/api/workspaces/:workspaceId/sites` | Authenticated; create requires owner/admin role |
 
-Supabase remains optional, not a requirement for self-hosting. A self-hosted owner can run PostgreSQL on their own infrastructure and select their own identity and control-plane adapters. Runtime wiring is still to be implemented.
+Workspace and site reads are scoped by the authenticated user. Site creation checks owner/admin membership again in the PostgreSQL control-plane transaction. Sites begin in `pending_verification`; adding a URL does not mean the site is connected or verified.
 
-## Security boundaries
+## Custom provider modules
 
-- Database URLs/passwords, service keys and session secrets are server-only.
-- Never accept a client-supplied database URL or expose credentials to browser JavaScript, browser storage, URLs or logs.
-- Remote production PostgreSQL connections must use TLS certificate verification and least-privilege database roles.
-- Every workspace/site query must be scoped by the authenticated actor and membership checks. Client-supplied IDs or roles are not authorization.
-- Each connected website retains its own backend and provider credentials.
-- Capabilities describe available operations; the server and site adapter must authorize every request independently.
+Custom modules are loaded only from server configuration, never from browser input:
 
-## Not yet implemented
+- Database module exports `createDashboardDatabase({ config })` and returns the dashboard database contract (`healthCheck`, `migrate`, `query`, `transaction`, `close`).
+- Identity module exports `createDashboardIdentityProvider({ config, database })` and implements `authenticate`, `createSession`, `readSession`, `revokeSession`; it may also implement `bootstrap` for first-owner setup. It is responsible for securely verifying credentials and persisting sessions.
+- Control-plane module exports `createDashboardControlPlane({ config, database })` and implements `listWorkspaces`, `createWorkspace`, `listSites`, `createSite`, `getWorkspaceMembership`, `getSiteMembership`, and `recordAuditEvent`.
 
-- HTTP server/bootstrap and runtime loading of providers.
-- Live PostgreSQL server integration and deployment-level connection checks.
-- Complete control-plane repository/service implementing workspace, membership, site and audit operations.
-- Cookie-backed session creation, verification, renewal and revocation.
-- Persistent authenticated registry wired to the dashboard UI.
-- Cross-tenant integration tests against a real database.
-- Owner backup/restore automation and operational runbooks.
-- Adapter pairing, encrypted key storage, durable replay protection and live signed transport.
-- Hosted/self-hosted installation wizard and browser onboarding UI.
+Custom modules are trusted server code. Review and test them before loading. Never accept module paths, database URLs, secrets or provider names from API requests.
 
-See [`PRODUCT_PLAN.md`](PRODUCT_PLAN.md) for the staged roadmap and [`website-integration.md`](website-integration.md) for site adapters.
+## Supabase and other databases
+
+Supabase remains optional. Configuration validation for Supabase settings is retained for future integration, but the current Node runtime does **not** load Supabase identity or control-plane adapters. The runtime returns a clear startup error rather than pretending these providers work. PostgreSQL is the only built-in direct database adapter today. MySQL/MariaDB and SQLite require separately implemented and tested database adapters.
+
+## Security and operations
+
+- Keep database URLs/passwords, bootstrap tokens, session secrets and provider keys in server environment/secret storage only. Never expose them to browser JavaScript, browser storage, URLs, logs or error messages.
+- Remote production PostgreSQL connections require TLS certificate verification (`DASHBOARD_DATABASE_SSL=verify-full`) and least-privilege database roles.
+- The runtime applies migrations at startup using the PostgreSQL adapter's advisory lock and per-migration transaction runner.
+- Backups, restore drills, database failover, distributed rate limiting, deployment health monitoring and production incident runbooks remain operational responsibilities and are not supplied by this code slice.
+- No connected website content database is imported into the dashboard control plane.
+
+## Still not implemented or verified
+
+- Live PostgreSQL integration and remote TLS certificate verification against a real server.
+- Browser UI integration with the new API, first-run onboarding and account-management screens.
+- Password reset, email verification, team invitations and full user administration.
+- Supabase runtime adapters and integration tests.
+- MySQL/MariaDB/SQLite direct database adapters.
+- Durable distributed login rate limiting and operational monitoring.
+- Backup/restore automation and deployment runbooks.
+- Live adapter pairing, per-site key provisioning, durable replay protection and site operation transport.
+- Cross-tenant integration tests against a real database, browser/device tests and production deployment tests.

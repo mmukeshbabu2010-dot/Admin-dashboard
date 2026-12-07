@@ -30,11 +30,11 @@ Before changing this repository, read **[docs/PRODUCT_PLAN.md](docs/PRODUCT_PLAN
 
 ## Current handoff
 
-- The independent backend foundation is being developed on `foundation/deployment-auth-abstraction`. It now includes server configuration/provider contracts (including owner database URL/TLS/pool validation), a dashboard database contract, an injected-Pool PostgreSQL adapter, a provider-neutral starter migration and focused unit tests. It still lacks HTTP runtime wiring, live PostgreSQL verification, persistent sessions and the complete control-plane service.
+- The independent backend foundation is being developed on `foundation/deployment-auth-abstraction`. It now includes a Node HTTP runtime, server-only provider loading, built-in PostgreSQL database/control-plane/identity providers, one-time owner bootstrap, scrypt password hashing, persistent signed-cookie sessions, membership-scoped workspace/site routes, migrations and focused tests. Live PostgreSQL/TLS, full-suite, browser/device and production deployment verification remain outstanding; the onboarding UI must wait for the backend exit gate.
 
 - `main` is the source-of-truth branch; always verify open PRs and their exact base/head SHAs before editing.
-- PR #7 (view-scoped resource loading) and PR #8 (generic workspace Overview) were merged into `main` on 2026-12-06. Their merged code is covered by the current 86-test suite and 17 syntax checks; browser/device validation remains outstanding.
-- PR #9 is the documentation refresh currently being integrated. Keep its docs aligned with the merged implementation and do not leave obsolete PR #7/#8 pending-status notes.
+- PR #7 (view-scoped resource loading) and PR #8 (generic workspace Overview) were merged into `main` on 2026-12-06. Their merged code is covered by the previously recorded 86-test suite and 17 syntax checks; browser/device validation remains outstanding.
+- PR #9 (documentation refresh) is merged. PR #10 and #11 are separate open draft security-remediation PRs; do not modify them during backend work. PR #12 is the open draft backend foundation PR on `foundation/deployment-auth-abstraction`, based on `main`. Keep changes isolated to that feature branch; do not merge without explicit approval.
 - Next UI work: add real desktop/mobile browser interaction tests, then make navigation and Analytics capability/configuration-driven. Overview is now generic but still uses local preview configuration, not live adapter capability discovery.
 - The separate production-readiness sequence remains: persistent authenticated registry, per-site key provisioning and encrypted storage, independent installation identity, durable replay store, live signed transport, real provider integration and cross-tenant tests.
 

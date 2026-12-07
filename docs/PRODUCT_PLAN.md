@@ -127,24 +127,26 @@ The Edge Function's current capability/health response explicitly says the adapt
 
 These primitives are independently tested. The production key lifecycle, persistent encrypted key storage, durable replay-store implementation/deployment and dashboard-side outbound signer are **not** integrated. No real site adapter is paired by this repository today.
 
-### 3.8 Independent deployment configuration foundation (feature branch)
+### 3.8 Independent backend runtime foundation (feature branch)
 
-The `foundation/deployment-auth-abstraction` branch adds:
+The `foundation/deployment-auth-abstraction` branch now adds:
 
-- `server/config.mjs`: server-only validation for hosted/self-hosted deployment mode, public/allowed origins, session-secret strength, and independent identity/control-plane provider selection.
-- `server/provider-contracts.mjs`: explicit method contracts for injected identity and workspace/site control-plane adapters.
-- `server/config.mjs`: server-only validation for deployment mode, origins, session secrets, identity/control-plane providers, and owner database provider/URL/TLS/pool settings.
-- `server/database-contracts.mjs` and `server/providers/postgres.mjs`: a dedicated dashboard database contract and an injected-Pool PostgreSQL adapter with URL validation, health checks, transactions, migration locking and pool shutdown.
-- `server/migrations/202612070001_dashboard_control_plane.sql`: provider-neutral starter schema for workspaces, memberships, sites and audit events; user IDs are opaque identity-provider subjects, not Supabase Auth foreign keys.
-- `.env.example` and `docs/deployment-modes.md`: owner-controlled configuration and deployment guidance.
+- `server/config.mjs`: server-only validation for hosted/self-hosted mode, exact origin allowlists, session-secret strength, provider selection, owner PostgreSQL URL/TLS/pool settings and one-time bootstrap token requirements.
+- `server/index.mjs` and `server/runtime.mjs`: Node HTTP bootstrap, server-only provider loading, startup health check and migrations, safe JSON/Origin handling, graceful pool shutdown and non-sensitive health responses.
+- `server/providers/postgres.mjs`: injected-Pool PostgreSQL adapter with URL/TLS validation, parameterized queries, transactions, advisory-locked migration ledger and pool shutdown.
+- `server/providers/postgres-control-plane.mjs`: persistent workspace/site registry, membership-scoped reads, owner/admin site creation and transactional audit events.
+- `server/providers/postgres-identity.mjs`: one-time first-owner bootstrap, scrypt password hashing, credential verification and persistent PostgreSQL sessions. Public signup, password reset, email verification and team invitations are not included.
+- Signed HttpOnly/SameSite session cookies, production Secure flag, expiry validation/renewal/revocation, allowed-Origin checks, bounded JSON bodies and a process-local auth attempt limiter.
+- Forward-only migrations for dashboard workspace/site data and PostgreSQL users/sessions.
+- `package.json`, `.env.example`, `README.md` and `docs/deployment-modes.md` now document the server start command and owner-managed setup.
 
-The PostgreSQL adapter and its migration runner have focused unit coverage, including remote-production TLS enforcement. This remains a partial backend foundation: it does not yet start an HTTP server, dynamically load adapters, wire the database into a persistent control-plane service, create or verify sessions, connect the dashboard UI, or prove connectivity against a live PostgreSQL server. Supabase remains optional.
+Focused automated tests cover the configuration, PostgreSQL adapter, identity provider, control-plane SQL boundaries and HTTP routes. They use fake/injected database providers; live PostgreSQL connectivity, remote TLS and production deployment are still unverified. The static dashboard UI is not yet connected to these APIs. Supabase configuration validation remains, but Supabase runtime adapters are not yet implemented.
 
 ## 4. What is not implemented or not proven
 
-- Real dashboard account/session lifecycle in the static UI; demo auth is not production auth.
-- Live, runtime-wired owner-managed database connectivity is not yet proven. The initial PostgreSQL adapter, health-check/migration primitives and provider-neutral starter schema exist, but a live PostgreSQL integration, deployment-level TLS verification, control-plane service wiring and backup/restore runbook remain outstanding.
-- Persistent, authenticated, per-user/per-workspace site registry connected to the UI.
+- The static dashboard UI is not yet wired to the new authenticated API; the existing browser demo/token path is not a production session.
+- Live owner-managed PostgreSQL connectivity and remote TLS are not yet proven. Runtime wiring and migrations exist, but a real PostgreSQL integration, deployment-level TLS verification and backup/restore runbook remain outstanding.
+- Browser UI integration for the persistent authenticated workspace/site registry; backend routes and membership checks exist on the feature branch.
 - Live provider connection wizard, adapter installation onboarding and connection health.
 - Production per-site key provisioning, installation identity, proof-of-possession, encrypted key storage, activation and key rotation/revocation.
 - Durable shared replay nonce storage deployed and tested.
@@ -152,7 +154,7 @@ The PostgreSQL adapter and its migration runner have focused unit coverage, incl
 - Live adapter operation transport for generic read/write CRUD.
 - Live capability discovery and permission-aware navigation. The merged view-to-resource mapping is local preview configuration only.
 - Production CMS, media, products/orders, enquiries, SEO, analytics, deployment or automation modules.
-- Real Supabase migration/Edge Function execution, provider integration tests, cross-tenant end-to-end tests, browser/device testing, penetration testing or production operations.
+- Supabase runtime adapters, live provider integration tests, cross-tenant tests against a real database, browser/device testing, penetration testing or production operations.
 
 Do not enter real provider credentials into the static preview or describe a site as connected based on its local registry record.
 
@@ -163,26 +165,26 @@ Do not enter real provider credentials into the static preview or describe a sit
 - [x] Define explicit `hosted` and `self-hosted` server configuration modes.
 - [x] Define independent, provider-neutral identity and control-plane adapter contracts.
 - [x] Validate origin allowlists, production HTTPS, session-secret strength, and production demo-auth rejection.
-- [ ] Add the actual server bootstrap and runtime adapter loading.
-- [ ] Implement cookie-backed session lifecycle and persistent authenticated workspace/site registry.
+- [x] Add the actual Node server bootstrap and safe runtime loading of built-in/custom providers.
+- [x] Implement the backend cookie-backed session lifecycle and persistent authenticated workspace/site registry (UI connection remains pending).
 
 ### Milestone 1 — Complete the independent backend foundation (next)
 
 This milestone must be completed and tested before building the first-run onboarding UI.
 
-- [ ] Add the actual server bootstrap and safe runtime loading of configured providers.
+- [x] Add the actual server bootstrap and safe runtime loading of configured providers.
 - [x] Define a dedicated dashboard control-plane database contract, separate from website content adapters.
 - [x] Implement the first PostgreSQL adapter slice: server-side connection-string validation, health check, transaction helper, migration ledger/lock and provider-neutral starter schema (focused unit tests only; no live PostgreSQL verification yet).
 - [x] Validate owner database provider selection, PostgreSQL URL/database name, TLS policy, pool size and connection timeout in server-only configuration.
-- [ ] Wire the PostgreSQL adapter into the server runtime and prove a clean self-hosted install against an owner-managed database. Add MySQL/MariaDB/SQLite only through separately tested adapters.
+- [x] Wire the PostgreSQL adapter into the server runtime and add the PostgreSQL control-plane service. A clean self-hosted install against a real owner-managed database remains to be proven. Add MySQL/MariaDB/SQLite only through separately tested adapters.
 - [ ] Keep Supabase as an optional control-plane provider; do not require the maintainer's project, credentials, server or quota.
 - [ ] Verify live server-side database connections, migrations, safe failure handling and remote production TLS in deployment/integration tests.
 - [ ] Keep database URLs/passwords and privileged credentials in server environment/secret storage only; never expose them to browser code or logs.
-- [ ] Implement cookie-backed login/session creation, verification, renewal and revocation through the selected identity provider.
-- [ ] Add tests for custom database providers, connection failures, migration safety, session lifecycle and production configuration.
+- [x] Implement cookie-backed login/session creation, verification, renewal and revocation through the built-in PostgreSQL identity provider and custom identity contract.
+- [x] Add focused tests for PostgreSQL configuration, migration safety, identity/session lifecycle, control-plane authorization and HTTP runtime behavior. Custom provider integration and live connection failure tests remain pending.
 - [ ] Document owner-controlled backups, restore, upgrades and least-privilege database permissions.
 
-**Exit gate:** a clean self-hosted installation can boot using the owner's own server, own database and own authentication provider; no maintainer infrastructure or credentials are needed. Secrets stay server-side and automated tests pass.
+**Exit gate: not yet passed.** The runtime and built-in PostgreSQL providers are implemented, but a clean install against a real owner-managed PostgreSQL server, remote TLS verification, backup/restore and deployment-level tests are still required before first-run onboarding UI begins.
 
 ### Milestone A — Stabilise the current dashboard UI
 
@@ -263,7 +265,9 @@ For merged `main` after PR #7 and PR #8 (2026-12-06):
 - No browser/device, Mobile Agent Testers, live Supabase, live provider or production deployment tests were performed. Mobile Agent Testers documentation was checked; its web workflow requires a configured compatible model credential, which was not available in this run.
 
 
-For `foundation/deployment-auth-abstraction` (2026-12-07), `node --test tests/*.mjs` passed **109 tests, 0 failed**. All **21** commands in the package-defined syntax-check script passed via direct `node --check`. `npm` was unavailable, so npm scripts were not invoked as npm commands. The PostgreSQL adapter tests use an injected fake Pool; live PostgreSQL/TLS integration, backup/restore, cross-tenant database integration, browser/device tests and production deployment tests remain unverified.
+Historical validation for the earlier `foundation/deployment-auth-abstraction` snapshot (2026-12-07): **109 tests passed** and 21 package syntax commands passed.
+
+For the current backend-runtime implementation (2026-12-07), **60 focused tests passed, 0 failed** across server config, PostgreSQL adapter, control-plane, identity/session, HTTP runtime, provider contracts and the existing Supabase migration regression. **14 targeted `node --check` commands passed.** These checks ran in the isolated Node 24.22.1 workbench with fake/injected database providers. The full repository suite, `npm install`, `npm run start`, live PostgreSQL/TLS, browser/device and production deployment were not run.
 
 ## 8. Engineering and documentation workflow
 
@@ -276,10 +280,15 @@ For `foundation/deployment-auth-abstraction` (2026-12-07), `node --test tests/*.
 7. Keep docs explicit about `implemented`, `pending PR`, `design only`, `not deployed` and `not tested`.
 8. Do not merge, deploy, connect real customer sites or perform destructive actions without explicit owner approval.
 
-## 9. Current PR handoff (2026-12-06)
+## 9. Current PR handoff (2026-12-07)
 
-- PR #7: [Improve view-scoped dashboard data loading](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/7) — merged into `main` as `82bdf54`. The three inline findings and two related architecture concerns were addressed in the merged implementation. Automated browser/device validation remains outstanding.
-- PR #8: [Build a universal workspace overview](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/8) — merged into `main` as `a798d21` after reconciling its branch with the merged PR #7 history. The Overview is configuration-driven; live capability discovery remains future work.
-- PR #9: [Refresh architecture, implementation status and roadmap docs](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/9) — documentation-only PR being retargeted/reconciled onto current `main`. It must not contain stale pending-merge notes for PR #7 or #8.
+- PR #7: [Improve view-scoped dashboard data loading](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/7) — merged.
+- PR #8: [Build a universal workspace overview](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/8) — merged.
+- PR #9: [Refresh architecture, implementation status and roadmap docs](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/9) — merged.
+- PR #10 and PR #11 — open draft security-remediation work; do not modify as part of the backend runtime branch.
+- PR #12: [Build independent deployment and auth provider foundation](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/12) — open draft, base `main`, head `foundation/deployment-auth-abstraction`. This branch contains the runtime implementation; do not merge until reviewed and the backend exit gate is satisfied.
 
 **Decision log:** standalone product; BYOB per website; no automatic universal compatibility; separate dashboard identity/control plane; capability-driven UI; server-only secrets; no live writes until security exit criteria pass; clean, accessible, responsive SaaS UI.
+
+
+For the current backend-runtime work on `foundation/deployment-auth-abstraction` (2026-12-07), **60 focused tests passed, 0 failed** across server config, PostgreSQL provider, PostgreSQL control-plane, PostgreSQL identity and HTTP runtime tests. These were run in the isolated Node 24.22.1 workbench with injected fake database providers. The full repository suite, npm install/start, live PostgreSQL/TLS, browser/device and production deployment were not run in this validation pass.

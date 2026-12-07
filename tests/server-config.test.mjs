@@ -4,17 +4,17 @@ import { loadDashboardServerConfig } from "../server/config.mjs";
 
 const baseEnv = (overrides = {}) => ({
   NODE_ENV: "development", DASHBOARD_DEPLOYMENT_MODE: "self-hosted",
-  DASHBOARD_CONTROL_PLANE_PROVIDER: "custom", DASHBOARD_AUTH_PROVIDER: "custom",
+  DASHBOARD_CONTROL_PLANE_PROVIDER: "postgres", DASHBOARD_AUTH_PROVIDER: "custom",
   DASHBOARD_DATABASE_PROVIDER: "postgres", DASHBOARD_DATABASE_URL: "postgres://dashboard:secret@localhost:5432/dashboard",
   DASHBOARD_PUBLIC_ORIGIN: "http://localhost:4173",
   DASHBOARD_AUTH_ADAPTER_MODULE: "./adapters/identity.mjs",
-  DASHBOARD_CONTROL_PLANE_ADAPTER_MODULE: "./adapters/control-plane.mjs", ...overrides
+  ...overrides
 });
 
-test("self-hosted mode accepts owner-supplied auth and control-plane adapters", () => {
+test("self-hosted mode accepts owner-managed PostgreSQL and a custom identity provider", () => {
   const config = loadDashboardServerConfig(baseEnv());
   assert.equal(config.selfHosted, true); assert.equal(config.hosted, false);
-  assert.equal(config.identity.provider, "custom"); assert.equal(config.controlPlane.provider, "custom");
+  assert.equal(config.identity.provider, "custom"); assert.equal(config.controlPlane.provider, "postgres");
   assert.equal(config.database.provider, "postgres"); assert.equal(config.database.sslMode, "disable");
   assert.equal(config.database.poolMax, 10); assert.equal(config.database.connectionTimeoutMillis, 5000);
   assert.deepEqual(config.allowedOrigins, ["http://localhost:4173"]); assert.equal(config.session.httpOnly, true);
@@ -26,7 +26,7 @@ test("missing public origin is reported as a configuration error", () => {
   assert.throws(() => loadDashboardServerConfig(env), /DASHBOARD_PUBLIC_ORIGIN is required/);
 });
 
-test("Supabase is optional when both provider adapters are custom", () => {
+test("Supabase is optional when owner-managed PostgreSQL and custom identity are selected", () => {
   const config = loadDashboardServerConfig(baseEnv());
   assert.equal(config.identity.supabase, null); assert.equal(config.controlPlane.supabase, null);
 });
@@ -60,10 +60,16 @@ test("production Supabase config exposes configured provider credentials to serv
 });
 
 
+test("custom control-plane adapter requires an owner module", () => {
+  const config = loadDashboardServerConfig(baseEnv({ DASHBOARD_CONTROL_PLANE_PROVIDER: "custom", DASHBOARD_CONTROL_PLANE_ADAPTER_MODULE: "./adapters/control-plane.mjs" }));
+  assert.equal(config.controlPlane.adapterModule, "./adapters/control-plane.mjs");
+});
+
 test("self-hosted config accepts a custom owner-managed database adapter", () => {
   const config = loadDashboardServerConfig(baseEnv({
     DASHBOARD_DATABASE_PROVIDER: "custom", DASHBOARD_DATABASE_URL: undefined,
-    DASHBOARD_DATABASE_ADAPTER_MODULE: "./adapters/database.mjs"
+    DASHBOARD_DATABASE_ADAPTER_MODULE: "./adapters/database.mjs",
+    DASHBOARD_CONTROL_PLANE_PROVIDER: "custom", DASHBOARD_CONTROL_PLANE_ADAPTER_MODULE: "./adapters/control-plane.mjs"
   }));
   assert.equal(config.database.provider, "custom");
   assert.equal(config.database.adapterModule, "./adapters/database.mjs");
@@ -96,4 +102,18 @@ test("Supabase control-plane cannot be paired with a direct PostgreSQL control-p
     DASHBOARD_CONTROL_PLANE_PROVIDER: "supabase", SUPABASE_URL: "https://project.supabase.co",
     SUPABASE_ANON_KEY: "anon-key", SUPABASE_SERVICE_ROLE_KEY: "server-only-key"
   })), /requires DASHBOARD_DATABASE_PROVIDER=managed/);
+});
+
+
+test("built-in PostgreSQL identity accepts an optional strong one-time bootstrap token", () => {
+  const config = loadDashboardServerConfig(baseEnv({ DASHBOARD_AUTH_PROVIDER: "postgres", DASHBOARD_AUTH_BOOTSTRAP_TOKEN: "a-bootstrap-token-with-at-least-32-bytes" }));
+  assert.equal(config.identity.provider, "postgres");
+  assert.equal(config.identity.bootstrapToken, "a-bootstrap-token-with-at-least-32-bytes");
+  assert.equal(loadDashboardServerConfig(baseEnv({ DASHBOARD_AUTH_PROVIDER: "postgres" })).identity.bootstrapToken, null);
+  assert.throws(() => loadDashboardServerConfig(baseEnv({ DASHBOARD_AUTH_PROVIDER: "postgres", DASHBOARD_AUTH_BOOTSTRAP_TOKEN: "short" })), /must contain at least 32 bytes/);
+});
+
+
+test("session cookie name rejects header-injection characters", () => {
+  assert.throws(() => loadDashboardServerConfig(baseEnv({ DASHBOARD_SESSION_COOKIE: "session; Secure" })), /DASHBOARD_SESSION_COOKIE/);
 });
