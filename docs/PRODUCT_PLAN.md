@@ -292,3 +292,43 @@ For the current backend-runtime implementation (2026-12-07), **60 focused tests 
 
 
 For the current backend-runtime work on `foundation/deployment-auth-abstraction` (2026-12-07), **60 focused tests passed, 0 failed** across server config, PostgreSQL provider, PostgreSQL control-plane, PostgreSQL identity and HTTP runtime tests. These were run in the isolated Node 24.22.1 workbench with injected fake database providers. The full repository suite, npm install/start, live PostgreSQL/TLS, browser/device and production deployment were not run in this validation pass.
+
+## Client platform strategy and roadmap
+
+### Single-repository requirement
+
+All clients, shared UI/domain code, server code, platform packaging, tests and documentation remain in this repository: `mmukeshbabu2010-dot/Admin-dashboard`. Platform-specific folders and CI workflows can be introduced as implementation begins; separate platform repositories are not part of the plan.
+
+### Platform target matrix
+
+| Client | Target | Status |
+|---|---|---|
+| Web | Responsive browser experience | Current priority; UI prototype exists, backend integration pending |
+| Windows desktop | Windows 10 and Windows 11 | Current priority after web/API integration; no packaged app or OS verification yet |
+| Linux desktop | Supported distributions to be selected | Future |
+| macOS desktop | Supported versions to be selected | Future |
+| Android | Supported versions/devices to be selected | Future |
+| iOS | Supported versions/devices to be selected | Future |
+
+Do not claim native platform availability until packaging, signing/update path where applicable, and real OS/device test evidence exist. Define exact Windows editions/builds and minimum requirements before the first Windows installer.
+
+### Architecture principles
+
+- One backend and API contract serves every client. Clients never connect directly to customer-site databases.
+- Identity, sessions, workspace/site authorization, tenant isolation, audit and provider-secret access remain server-enforced.
+- Share web UI and domain logic where practical; use thin platform shells for windowing and OS integration.
+- The browser client remains independently usable; a native wrapper is not required for web access.
+- Evaluate Tauri 2 as a candidate, not a selected dependency. Validate build tooling, supported OS versions, plugin security, packaging and update behavior before adoption. Electron is a desktop alternative but does not alone cover Android/iOS.
+- Detect platform capabilities and provide graceful web fallbacks where possible.
+- Never place server secrets in client bundles, browser storage, logs or release artifacts.
+
+### Ordered delivery roadmap
+
+1. **Web foundation:** connect the responsive app to the real authenticated backend; verify login/logout, session expiry and workspace/site isolation.
+2. **Windows desktop:** package the shared client for Windows 10 and 11; test clean install, launch, API connectivity, secure session handling, upgrades, uninstall and accessibility on each OS.
+3. **Linux and macOS:** add explicit distribution/version support matrices and CI builds.
+4. **Android and iOS:** design mobile navigation/lifecycle, secure user-session storage, deep links and permission handling; test physical devices and follow store distribution requirements if applicable.
+
+### Release policy
+
+A GitHub Release may include only artifacts actually produced and tested for the named platform. Label source-only releases, experimental builds and unsupported platforms accurately. Do not attach placeholder installers or describe a web build as a native app. The current `v0.1.0-alpha` source release does not mean backend integration or native clients are complete.

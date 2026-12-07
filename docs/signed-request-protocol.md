@@ -65,3 +65,7 @@ The primitive uses global Web Crypto and falls back to Node's built-in `node:cry
 ## Production readiness boundary
 
 The v1 signer/verifier code and tests do not provide a live dashboard-to-site connection. Per-site key provisioning, encrypted database storage, installation proof-of-possession, durable nonce-store deployment, control-plane outbound signing, key rotation/revocation and live integration tests remain required.
+
+## Client platform boundary
+
+The HMAC request-signing primitive is for trusted server-to-server dashboard-to-site requests. It must never be used by the browser, Windows desktop client or future Linux/macOS/Android/iOS clients to sign privileged adapter requests. Initial client targets are web and Windows 10/11, but every client calls the dashboard API; the dashboard server performs adapter signing and verification. A desktop shell is not a trusted server.

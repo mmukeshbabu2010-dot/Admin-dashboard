@@ -106,3 +106,30 @@ Custom providers can replace the built-in PostgreSQL providers through the serve
 - [`supabase/README.md`](supabase/README.md) — optional Supabase control-plane reference.
 
 Never commit credentials or secrets. Do not enable live writes or connect real customer sites until production identity, pairing/key lifecycle, durable replay protection, server-side authorization, audit, recovery and end-to-end tests are implemented.
+
+## Client platforms and release scope
+
+All clients and server components are maintained in this **single GitHub repository**. The project uses one backend and authenticated API, with shared client logic wherever practical.
+
+| Platform | Target | Status |
+|---|---|---|
+| Web | Responsive browser application | Current priority; existing UI is a prototype and is not yet connected to the backend |
+| Windows 10 | Desktop application | Current priority; native packaging and OS verification not implemented |
+| Windows 11 | Desktop application | Current priority; native packaging and OS verification not implemented |
+| Linux | Desktop application | Future target |
+| macOS | Desktop application | Future target |
+| Android | Mobile application | Future target |
+| iOS | Mobile application | Future target |
+
+### Shared architecture
+
+The web and desktop clients will use the same dashboard server/API. The server remains responsible for identity, sessions, workspace/site permissions, tenant isolation, audit events, provider credentials and communication with connected-site adapters. Client apps must never connect directly to customer databases or embed server secrets. Hosted and self-hosted server deployments should both be accessible through the same client contract.
+
+### Delivery sequence
+
+1. Stabilize the responsive web client and connect it to the authenticated backend.
+2. Establish a desktop packaging approach and deliver/test Windows 10 and Windows 11 builds.
+3. Reuse the established desktop architecture for Linux and macOS.
+4. Evaluate Android and iOS after API and shared-client contracts are stable.
+
+Tauri 2 is an option to evaluate, not a selected or implemented dependency. Confirm exact Windows editions/builds, minimum requirements, signing, installer/update strategy and security boundaries before committing to a framework. A platform is not supported merely because source code compiles: installation, upgrade, authentication, accessibility and security tests must pass on the named OS. GitHub Releases may contain only artifacts actually built and verified. The current Alpha source release is not a downloadable native application.

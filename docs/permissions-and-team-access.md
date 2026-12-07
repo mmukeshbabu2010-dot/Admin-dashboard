@@ -43,3 +43,7 @@ Supported delegated actions include read, create, update, delete, publish, unpub
 - Full end-to-end multi-user and cross-tenant integration tests.
 
 Do not describe team invitations or end-to-end member management as available until those pieces are implemented and tested.
+
+## Platform-independent permission enforcement
+
+The same membership and permission policy applies whether a person uses the web client or the planned Windows 10/11 desktop client. Future Linux, macOS, Android and iOS clients must use the same server-side authorization checks. Hiding a control in a client is only a UI convenience; it never replaces API authorization. No client may bypass workspace/site scope or call customer databases directly.

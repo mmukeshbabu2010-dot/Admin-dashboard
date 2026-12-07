@@ -41,3 +41,13 @@ Before changing this repository, read **[docs/PRODUCT_PLAN.md](docs/PRODUCT_PLAN
 ## Required handoff report
 
 Report changed files, purpose, roadmap item, exact checks run/results, limitations/unverified assumptions, branch/commit/PR status and any roadmap status changes. Never claim browser/device or live-backend testing unless it actually happened.
+
+## Client platform scope
+
+- Maintain all clients, shared code, server code, packaging, tests and documentation in this single repository.
+- Current delivery targets: responsive web application and Windows desktop for Windows 10 and Windows 11.
+- Linux, macOS, Android and iOS are future targets only; never describe them as implemented or downloadable before builds and platform tests exist.
+- All clients use the authenticated dashboard HTTPS API. Clients must not connect directly to customer databases or contain provider credentials.
+- Enforce identity, tenant isolation, permissions, audit and secret handling on the server; UI hiding is not authorization.
+- Evaluate a shared desktop shell such as Tauri 2 through a proof of concept before selecting it. Verify Windows 10/11 support, signing, packaging and updates before claiming compatibility.
+- A platform is supported only after installation, authentication, upgrade, security and OS-specific tests pass.

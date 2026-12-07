@@ -82,3 +82,7 @@ Do not connect production provider credentials or real customer sites to the sta
 A passing unit test or a visible provider choice does not make the platform production-safe. Until the missing control-plane and adapter lifecycle pieces are integrated and independently tested, the repository is a prototype/reference foundation, not a live website-management service.
 
 See [`key-provisioning-design.md`](key-provisioning-design.md), [`signed-request-protocol.md`](signed-request-protocol.md) and [`signed-adapter-protocol.md`](signed-adapter-protocol.md).
+
+## Client platform security boundary
+
+The current client targets are the web application and planned Windows 10/11 desktop application. Linux, macOS, Android and iOS are future targets. Treat every client as untrusted: authentication, authorization, tenant isolation, audit and provider-secret access remain server-enforced. Never package service credentials, database URLs, adapter signing keys or bootstrap tokens in web assets, desktop binaries, mobile packages or client logs. A native wrapper does not create a trusted security boundary. Use platform secure storage only for user-scoped session material where appropriate; privileged provider credentials stay exclusively on the server.

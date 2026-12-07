@@ -34,3 +34,7 @@ node --test tests/node-adapter.test.mjs tests/signed-requests.test.mjs
 ```
 
 See [`../../docs/signed-request-protocol.md`](../../docs/signed-request-protocol.md) and [`../../docs/key-provisioning-design.md`](../../docs/key-provisioning-design.md).
+
+## Client compatibility
+
+This example adapter is independent of dashboard client platform. Initial client targets are web and Windows 10/11; Linux, macOS, Android and iOS are future targets. All clients communicate with the dashboard server, which alone communicates with this adapter using the server-side signing protocol. Do not call this adapter directly from a desktop or mobile client.

@@ -81,3 +81,11 @@ Supabase remains optional. Configuration validation for Supabase settings is ret
 - Backup/restore automation and deployment runbooks.
 - Live adapter pairing, per-site key provisioning, durable replay protection and site operation transport.
 - Cross-tenant integration tests against a real database, browser/device tests and production deployment tests.
+
+## Client applications and deployment
+
+Hosted and self-hosted describe where the dashboard server/control plane runs; web and desktop describe how a person accesses it. The initial client targets are a responsive web application and a Windows desktop application for Windows 10 and Windows 11. Linux, macOS, Android and iOS are future targets, not currently supported builds.
+
+A Windows desktop client connects to the selected hosted or self-hosted dashboard API over HTTPS. It must not embed a database URL, service-role key, adapter signing key or other server credential. The same server-side authentication, tenant isolation and authorization rules apply to every client.
+
+The native shell choice is not finalized; Tauri 2 is one candidate for evaluation. A wrapper around the web UI does not prove platform readiness. Verify OS versions, installer signing, secure storage, update behavior, network failure handling and clean uninstall before publishing a platform build.
