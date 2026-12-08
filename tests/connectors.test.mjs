@@ -104,9 +104,9 @@ test("custom REST connector uses a fixed configured HTTPS origin and route", asy
   const seen = [];
   const connector = createCustomRestConnector({ baseUrl: "https://api.example.test/v1", allowedHosts: ["api.example.test"], token: "server-secret", routes: { "pages.list": { method: "GET", path: "/pages", queryParams: { id: "id", page: "page" } } }, authorize: async () => true, fetchImpl: async (url, init) => { seen.push([String(url), init]); return new Response(JSON.stringify([{ id: "p1", site_id: site.id }]), { status: 200 }); } });
   assert.deepEqual(await connector.execute({ actor, site, operation: "pages.list", input: {} }), [{ id: "p1", site_id: site.id }]);
-  assert.equal(seen[0][0], "https://api.example.test/v1/pages");
+  assert.equal(seen[0][0], "https://api.example.test/v1/pages?site_id=site_1");
   await connector.execute({ actor, site, operation: "pages.list", input: { id: "p1", page: 2 } });
-  assert.equal(seen[1][0], "https://api.example.test/v1/pages?id=p1&page=2");
+  assert.equal(seen[1][0], "https://api.example.test/v1/pages?site_id=site_1&id=p1&page=2");
   await assert.rejects(connector.execute({ actor, site, operation: "pages.list", input: { unexpected: "x" } }), /query_parameter_not_allowed/);
   assert.equal(seen[0][1].headers.authorization, "Bearer server-secret");
   assert.throws(() => createCustomRestConnector({ baseUrl: "https://api.example.test/v1", allowedHosts: ["api.example.test"], token: "x", routes: { "pages.list": { method: "GET", path: "/%2e%2e/admin" } }, authorize: async () => true }), /invalid_fixed_route/);
@@ -170,4 +170,103 @@ test("Supabase list is isolated between two site contexts and create derives sco
   await connector.execute({ actor, site: siteA, operation: "pages.create", input: { title: "A page" } });
   assert.deepEqual(inserted[0], { title: "A page", site_id: "site-a" });
   assert.deepEqual(scopedQueries, [["site_id", "site-a"], ["site_id", "site-b"]]);
+});
+
+
+test("D1 reserves SQLite scope-column aliases case-insensitively and rejects empty creates", async () => {
+  const calls = [];
+  const database = { prepare(sql) { calls.push(sql); return { bind() { return { run: async () => ({ success: true }) }; } }; } };
+  assert.throws(() => createCloudflareD1Connector({ database, resources: { pages: { table: "pages", fields: ["id", "site_id"], writableFields: ["SITE_ID"], operations: ["create"] } }, authorize: async () => true }), /site_scope_field_is_reserved/);
+  const connector = createCloudflareD1Connector({ database, resources: { pages: { table: "pages", fields: ["id", "site_id", "title"], writableFields: ["title"], operations: ["create"] } }, authorize: async () => true });
+  await assert.rejects(connector.execute({ actor, site, operation: "pages.create", input: {} }), /empty_write/);
+  assert.deepEqual(calls, []);
+});
+
+test("Supabase and Firestore reject empty creates before injecting trusted site scope", async () => {
+  const supabase = createSupabaseConnector({ client: { from: () => ({ insert() { throw new Error("must_not_write"); } }) }, resources: { pages: { table: "pages", fields: ["id", "title", "site_id"], writableFields: ["title"], operations: ["create"] } }, authorize: async () => true });
+  await assert.rejects(supabase.execute({ actor, site, operation: "pages.create", input: {} }), /empty_write/);
+
+  let added = false;
+  const collection = { add: async () => { added = true; return { id: "new" }; } };
+  const firestore = createFirebaseConnector({ firestore: { collection: () => collection }, resources: { pages: { collection: "pages", fields: ["id", "title", "site_id"], writableFields: ["title"], operations: ["create"] } }, authorize: async () => true });
+  await assert.rejects(firestore.execute({ actor, site, operation: "pages.create", input: {} }), /empty_write/);
+  assert.equal(added, false);
+});
+
+test("Firestore scoped update/delete use transactions and never mutate missing or other-site documents", async () => {
+  const cases = [
+    { label: "owned", exists: true, data: { site_id: site.id }, updateResult: { title: "Changed", id: "doc-1" }, deleteResult: true, writes: 2 },
+    { label: "other-site", exists: true, data: { site_id: "site_other" }, updateResult: null, deleteResult: false, writes: 0 },
+    { label: "missing", exists: false, data: undefined, updateResult: null, deleteResult: false, writes: 0 },
+  ];
+  for (const item of cases) {
+    const writes = [];
+    const ref = { id: "doc-1" };
+    const collection = { doc: () => ref };
+    const firestore = {
+      collection: () => collection,
+      runTransaction: async (callback) => callback({
+        get: async () => ({ exists: item.exists, data: () => item.data }),
+        set: (...args) => writes.push(["set", ...args]),
+        delete: (...args) => writes.push(["delete", ...args]),
+      }),
+    };
+    const connector = createFirebaseConnector({ firestore, resources: { pages: { collection: "pages", fields: ["id", "title", "site_id"], writableFields: ["title"], operations: ["update", "delete"] } }, authorize: async () => true });
+    assert.deepEqual(await connector.execute({ actor, site, operation: "pages.update", input: { id: "doc-1", title: "Changed" } }), item.updateResult, `${item.label} update`);
+    assert.deepEqual(await connector.execute({ actor, site, operation: "pages.delete", input: { id: "doc-1" } }), { deleted: item.deleteResult }, `${item.label} delete`);
+    assert.equal(writes.length, item.writes, `${item.label} write count`);
+  }
+});
+
+test("Firestore refuses scoped update/delete connector construction without transaction support", () => {
+  const firestore = { collection: () => ({ doc: () => ({}) }) };
+  for (const operation of ["update", "delete"]) {
+    assert.throws(() => createFirebaseConnector({ firestore, resources: { pages: { collection: "pages", fields: ["id", "site_id"], writableFields: ["title"], operations: [operation] } }, authorize: async () => true }), /firestore_transactions_required/);
+  }
+});
+
+test("custom REST GET and DELETE always carry trusted per-site scope", async () => {
+  const seen = [];
+  const connector = createCustomRestConnector({
+    baseUrl: "https://api.example.test/v1", allowedHosts: ["api.example.test"], token: "server-token",
+    routes: {
+      "pages.list": { method: "GET", path: "/pages", queryParams: { page: "page" } },
+      "pages.delete": { method: "DELETE", path: "/pages", queryParams: { id: "id" } },
+    }, authorize: async () => true,
+    fetchImpl: async (url, init) => { seen.push([new URL(url), init]); return new Response(null, { status: 204 }); },
+  });
+  await connector.execute({ actor, site: { id: "site-a" }, operation: "pages.list", input: { page: 2 } });
+  await connector.execute({ actor, site: { id: "site-b" }, operation: "pages.list", input: { page: 3 } });
+  await connector.execute({ actor, site: { id: "site-a" }, operation: "pages.delete", input: { id: "p1" } });
+  assert.equal(seen[0][0].searchParams.get("site_id"), "site-a");
+  assert.equal(seen[1][0].searchParams.get("site_id"), "site-b");
+  assert.equal(seen[2][0].searchParams.get("site_id"), "site-a");
+  assert.equal(seen[2][0].searchParams.get("id"), "p1");
+  await assert.rejects(connector.execute({ actor, site, operation: "pages.list", input: { site_id: "site-other" } }), /query_parameter_not_allowed/);
+  assert.throws(() => createCustomRestConnector({
+    baseUrl: "https://api.example.test/v1", allowedHosts: ["api.example.test"], token: "x",
+    routes: { "pages.list": { method: "GET", path: "/pages", queryParams: { tenant: "site_id" } } }, authorize: async () => true,
+  }), /site_scope_query_parameter_is_server_managed/);
+  assert.throws(() => createCustomRestConnector({
+    baseUrl: "https://api.example.test/v1", allowedHosts: ["api.example.test"], token: "x",
+    routes: { "pages.list": { method: "GET", path: "/pages", queryParams: { site_id: "tenant" } } }, authorize: async () => true,
+  }), /site_scope_query_parameter_is_server_managed/);
+  const customScopeName = createCustomRestConnector({
+    baseUrl: "https://api.example.test/v1", allowedHosts: ["api.example.test"], token: "x",
+    routes: { "pages.list": { method: "GET", path: "/pages", siteQueryParam: "tenant-id" } }, authorize: async () => true,
+    fetchImpl: async (url) => { assert.equal(new URL(url).searchParams.get("tenant-id"), site.id); return new Response("[]", { status: 200 }); },
+  });
+  await customScopeName.execute({ actor, site, operation: "pages.list" });
+});
+
+test("custom REST write routes inject a mandatory trusted scope and reject empty payloads", async () => {
+  const seen = [];
+  const connector = createCustomRestConnector({
+    baseUrl: "https://api.example.test/v1", allowedHosts: ["api.example.test"], token: "x",
+    routes: { "pages.create": { method: "POST", path: "/pages", bodyFields: ["title"] } }, authorize: async () => true,
+    fetchImpl: async (_url, init) => { seen.push(JSON.parse(init.body)); return new Response("{}", { status: 200 }); },
+  });
+  await connector.execute({ actor, site: { id: "site-b" }, operation: "pages.create", input: { title: "Page" } });
+  assert.deepEqual(seen[0], { title: "Page", site_id: "site-b" });
+  await assert.rejects(connector.execute({ actor, site, operation: "pages.create", input: {} }), /empty_write/);
 });

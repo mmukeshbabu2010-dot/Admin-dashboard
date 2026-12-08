@@ -8,7 +8,7 @@ export function createCloudflareD1Connector({ database, resources, authorize, au
     const table = safeIdentifier(config.table); const idField = safeIdentifier(config.idField || "id");
     const siteField = safeIdentifier(config.siteField || "site_id");
     const fields = (config.fields || []).map(safeIdentifier); const writable = (config.writableFields || []).map(safeIdentifier);
-    if (writable.includes(siteField)) throw new TypeError("site_scope_field_is_reserved");
+    if (writable.some((field) => field.toLowerCase() === siteField.toLowerCase())) throw new TypeError("site_scope_field_is_reserved");
     if (!fields.includes(siteField)) throw new TypeError(`site_scope_field_must_be_selected:${siteField}`);
     const allowed = new Set(config.operations || ["list", "get"]); const quote = (v) => `"${safeIdentifier(v)}"`;
     const columns = fields.map(quote).join(", "); const scope = quote(siteField);
@@ -21,7 +21,9 @@ export function createCloudflareD1Connector({ database, resources, authorize, au
       return await database.prepare(`SELECT ${columns} FROM ${quote(table)} WHERE ${scope} = ? AND ${quote(idField)} = ? LIMIT 1`).bind(site.id, input.id).first();
     };
     if (allowed.has("create")) operations[`${resourceName}.create`] = async ({ input, site }) => {
-      const payload = { ...pickAllowedFields(input, writable), [siteField]: site.id }; const keys = Object.keys(payload);
+      const userPayload = pickAllowedFields(input, writable);
+      if (!Object.keys(userPayload).length) throw new TypeError("empty_write");
+      const payload = { ...userPayload, [siteField]: site.id }; const keys = Object.keys(payload);
       const sql = `INSERT INTO ${quote(table)} (${keys.map(quote).join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`;
       const result = await database.prepare(sql).bind(...keys.map((k) => payload[k])).run(); return { success: result.success, meta: result.meta };
     };

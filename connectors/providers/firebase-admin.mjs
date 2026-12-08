@@ -23,8 +23,9 @@ export function createFirebaseConnector({ firestore, resources, authorize, audit
       return { ...Object.fromEntries(fields.filter((f) => f !== siteField && data[f] !== undefined).map((f) => [f, data[f]])), id: doc.id };
     };
     if (allowed.has("create")) operations[`${resourceName}.create`] = async ({ input, site }) => {
-      const payload = { ...pickAllowedFields(input, writable), [siteField]: site.id };
-      if (!Object.keys(payload).length) throw new TypeError("empty_write");
+      const userPayload = pickAllowedFields(input, writable);
+      if (!Object.keys(userPayload).length) throw new TypeError("empty_write");
+      const payload = { ...userPayload, [siteField]: site.id };
       const ref = await collection.add(payload); return { ...Object.fromEntries(Object.entries(payload).filter(([k]) => k !== siteField)), id: ref.id };
     };
     if (allowed.has("update")) operations[`${resourceName}.update`] = async ({ input, site }) => {

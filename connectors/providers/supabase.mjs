@@ -25,8 +25,9 @@ export function createSupabaseConnector({ client, resources, authorize, audit })
       if (error) throw error; return data;
     };
     if (allowed.has("create")) operations[prefix + "create"] = async ({ input, site }) => {
-      const payload = { ...pickAllowedFields(input, writable), [siteField]: site.id };
-      if (!Object.keys(payload).length) throw new TypeError("empty_write");
+      const userPayload = pickAllowedFields(input, writable);
+      if (!Object.keys(userPayload).length) throw new TypeError("empty_write");
+      const payload = { ...userPayload, [siteField]: site.id };
       const { data, error } = await client.from(table).insert(payload).select(fields.join(",")).single();
       if (error) throw error; return data;
     };
