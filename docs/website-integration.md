@@ -69,7 +69,8 @@ const connector = createSupabaseConnector({
     pages: {
       table: "pages",
       idField: "id",
-      fields: ["id", "title", "slug", "published"],
+      fields: ["id", "site_id", "title", "slug", "published"],
+      siteField: "site_id", // required scope column; default is site_id
       writableFields: ["title", "slug", "published"],
       operations: ["list", "get", "create", "update"]
     }
@@ -96,11 +97,19 @@ Never verify a production signature in browser JavaScript. Never use an in-memor
 
 `createBackendConnector` exposes provider/version metadata, a finite `capabilities` list, `supports(operation)` and `execute({ actor, site, operation, input })`. Execution requires an authenticated actor and resolved site, rejects unregistered operations, checks the authorization hook, validates bounded input and emits audit metadata.
 
-Operation names are namespaced, such as `pages.list`, `pages.update` or `media.upload`. Every write must have an explicit field/operation allowlist and server-side permission check. A capability is not a permission.
+Operation names are namespaced, such as `pages.list`, `pages.update` or `media.upload`. Every provider resource is isolated by its trusted `site.id` using `siteField` (default `site_id`); include that column in `fields` and never include it in `writableFields`. Create injects the scope from the resolved site, and update/delete operations are scoped too. Empty create/update payloads are rejected before trusted scope metadata is added. D1 also reserves case-insensitive aliases of the scope column because SQLite identifiers are case-insensitive. Existing records must be backfilled with the correct site ID before enabling the connector. Firestore scoped update/delete requires transactions and verifies ownership inside the transaction. Custom REST routes always bind the trusted site ID: GET/DELETE use the server-controlled `siteQueryParam` (default `site_id`) query parameter, while POST/PUT/PATCH inject `siteField` (default `site_id`) into the body. The upstream API must enforce that tenant filter for reads/deletes and writes; merely accepting or echoing the parameter is not sufficient. Client query/body mappings cannot override the reserved scope parameter/field. All write routes must declare `bodyFields`; unknown and empty write payloads are rejected. A capability is not a permission.
 
 ## 7. Custom REST safety
 
-The custom REST driver is configured on the server with a fixed HTTPS `baseUrl`, hostname allowlist, server-held token and static operation-to-method/path map. Request data cannot choose the upstream host or arbitrary path. Redirects are rejected. If the target API needs a different auth or request model, implement a dedicated driver instead of turning this connector into a generic proxy.
+The custom REST driver is configured on the server with a fixed HTTPS `baseUrl`, hostname allowlist, server-held token and static operation-to-method/path map. Request data cannot choose the upstream host or arbitrary path. Redirects are rejected. Every route receives trusted site scope: reads/deletes get `siteQueryParam` (default `site_id`) as a server-added query parameter; writes get `siteField` (default `site_id`) in the server-built JSON body. The upstream API must apply that value as a tenant predicate/ownership check. The read/delete query parameter defaults independently to `site_id`, even when a write route uses a custom `siteField`; configure `siteQueryParam` when the upstream API uses a different query parameter name. `siteField` and `siteQueryParam` are separate settings because request-body field names and query parameter names need not match. Do not configure a client-controlled `queryParams` mapping to the reserved site query key. If the target API cannot enforce site ownership from these server-controlled values, do not expose that route through this connector; implement a dedicated driver with a verifiable tenant-scoping contract instead of turning this connector into a generic proxy.
+
+### Safe tenant-scope rollout
+
+1. Stop or upgrade every legacy writer that can create or modify records without a trusted site ID. Pause writes during migration if necessary.
+2. Backfill existing records with the correct site ID using an audited migration; resolve ambiguous ownership rather than guessing.
+3. Verify there are no missing, malformed or cross-assigned site IDs, and confirm the upstream API enforces the same tenant predicate.
+4. Deploy the scoped connector and only then resume writes. Monitor authorization failures and tenant-isolation tests.
+5. A rollback must retain tenant enforcement and the trusted site-scope contract. Never roll back to an unscoped connector or re-enable legacy unscoped writers. If the scoped release must be reverted, disable affected write operations until a tenant-safe replacement is deployed.
 
 ## 8. Optional Supabase control plane
 
