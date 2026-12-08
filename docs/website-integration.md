@@ -69,7 +69,8 @@ const connector = createSupabaseConnector({
     pages: {
       table: "pages",
       idField: "id",
-      fields: ["id", "title", "slug", "published"],
+      fields: ["id", "site_id", "title", "slug", "published"],
+      siteField: "site_id", // required scope column; default is site_id
       writableFields: ["title", "slug", "published"],
       operations: ["list", "get", "create", "update"]
     }
@@ -96,7 +97,7 @@ Never verify a production signature in browser JavaScript. Never use an in-memor
 
 `createBackendConnector` exposes provider/version metadata, a finite `capabilities` list, `supports(operation)` and `execute({ actor, site, operation, input })`. Execution requires an authenticated actor and resolved site, rejects unregistered operations, checks the authorization hook, validates bounded input and emits audit metadata.
 
-Operation names are namespaced, such as `pages.list`, `pages.update` or `media.upload`. Every write must have an explicit field/operation allowlist and server-side permission check. A capability is not a permission.
+Operation names are namespaced, such as `pages.list`, `pages.update` or `media.upload`. Every provider resource is filtered by its trusted `site.id` using `siteField` (default `site_id`); include that column in `fields` and never include it in `writableFields`. Create injects the scope from the resolved site, and update/delete operations are scoped too. Existing records must be backfilled with the correct site ID before enabling the connector. Firestore scoped update/delete requires transactions. Custom REST POST/PUT/PATCH routes must declare `bodyFields`; optional `siteField` injects the trusted site ID into the upstream body. Unknown write fields are rejected. A capability is not a permission.
 
 ## 7. Custom REST safety
 
