@@ -40,8 +40,8 @@ export function createSupabaseConnector({ client, resources, authorize, audit })
     };
     if (allowed.has("delete")) operations[prefix + "delete"] = async ({ input, site }) => {
       if (typeof input.id !== "string" || !input.id || input.id.length > 200) throw new TypeError("invalid_id");
-      const { error } = await client.from(table).delete().eq(siteField, site.id).eq(idField, input.id);
-      if (error) throw error; return { deleted: true };
+      const { data, error } = await client.from(table).delete().eq(siteField, site.id).eq(idField, input.id).select(idField);
+      if (error) throw error; return { deleted: Array.isArray(data) && data.length > 0 };
     };
     for (const name of Object.keys(operations).filter((key) => key.startsWith(prefix))) {
       const handler = operations[name];

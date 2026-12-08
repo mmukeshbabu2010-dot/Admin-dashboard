@@ -270,3 +270,40 @@ test("custom REST write routes inject a mandatory trusted scope and reject empty
   assert.deepEqual(seen[0], { title: "Page", site_id: "site-b" });
   await assert.rejects(connector.execute({ actor, site, operation: "pages.create", input: {} }), /empty_write/);
 });
+
+
+test("Supabase delete reports whether a site-scoped row was actually deleted", async () => {
+  const outcomes = [[], [{ id: "p1" }]];
+  const scopes = [];
+  const client = {
+    from: () => ({
+      delete() { return this; },
+      eq(field, value) { scopes.push([field, value]); return this; },
+      select(field) { assert.equal(field, "id"); return Promise.resolve({ data: outcomes.shift(), error: null }); },
+    }),
+  };
+  const connector = createSupabaseConnector({ client, resources: { pages: { table: "pages", fields: ["id", "site_id"], operations: ["delete"] } }, authorize: async () => true });
+  assert.deepEqual(await connector.execute({ actor, site, operation: "pages.delete", input: { id: "missing" } }), { deleted: false });
+  assert.deepEqual(await connector.execute({ actor, site, operation: "pages.delete", input: { id: "p1" } }), { deleted: true });
+  assert.deepEqual(scopes, [["site_id", site.id], ["id", "missing"], ["site_id", site.id], ["id", "p1"]]);
+});
+
+test("custom REST separates the default read scope query key from a custom write scope field", async () => {
+  const seen = [];
+  const connector = createCustomRestConnector({
+    baseUrl: "https://api.example.test/v1", allowedHosts: ["api.example.test"], token: "x",
+    routes: {
+      "pages.list": { method: "GET", path: "/pages", siteField: "tenant_id" },
+      "pages.create": { method: "POST", path: "/pages", bodyFields: ["title"], siteField: "tenant_id" },
+    }, authorize: async () => true,
+    fetchImpl: async (url, init) => {
+      seen.push([new URL(url), init.body ? JSON.parse(init.body) : undefined]);
+      return new Response(init.body ? "{}" : "[]", { status: 200 });
+    },
+  });
+  await connector.execute({ actor, site, operation: "pages.list" });
+  await connector.execute({ actor, site, operation: "pages.create", input: { title: "Hello" } });
+  assert.equal(seen[0][0].searchParams.get("site_id"), site.id);
+  assert.equal(seen[0][0].searchParams.has("tenant_id"), false);
+  assert.deepEqual(seen[1][1], { title: "Hello", tenant_id: site.id });
+});

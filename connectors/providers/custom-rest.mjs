@@ -16,7 +16,7 @@ export function createCustomRestConnector({ baseUrl, allowedHosts, token, routes
     if (writesBody && (!Array.isArray(config.bodyFields) || config.bodyFields.length === 0)) throw new TypeError("write_route_requires_body_fields");
     const bodyFields = writesBody ? config.bodyFields.map(safeIdentifier) : [];
     const siteField = safeIdentifier(config.siteField || "site_id");
-    const siteQueryParam = config.siteQueryParam || siteField;
+    const siteQueryParam = config.siteQueryParam || "site_id";
     if (typeof siteQueryParam !== "string" || !/^[A-Za-z][A-Za-z0-9_.-]*$/.test(siteQueryParam)) throw new TypeError("invalid_site_query_parameter");
     if (writesBody && bodyFields.some((field) => field.toLowerCase() === siteField.toLowerCase())) throw new TypeError("site_scope_field_is_server_managed");
     if (!writesBody && (Object.keys(queryParams).some((key) => key.toLowerCase() === siteField.toLowerCase()) || Object.values(queryParams).some((key) => key.toLowerCase() === siteQueryParam.toLowerCase()))) throw new TypeError("site_scope_query_parameter_is_server_managed");
