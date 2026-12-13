@@ -53,8 +53,8 @@
   const fmtNum = (value) => Number(value || 0).toLocaleString();
   const fmtDate = (value) => {
     if (!value) return "";
-    const date = new Date(value);
-    if (isNaN(date.getTime())) return String(value);
+    const date = AdminFormValues.parseDate(value);
+    if (!date) return String(value);
     return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
   };
   const currency = () => SETTINGS.currency || "$";
@@ -153,10 +153,26 @@
   /* Site overrides saved from the dashboard (Settings → Site & portfolio). */
   const DEFAULTS = JSON.parse(JSON.stringify({ brand: CONFIG.brand, theme: CONFIG.theme, settings: SETTINGS }));
 
+  // `settings.site` is the canonical home for live-site options. Values written
+  // by older builds lived at the top level; migrate them once on boot.
+  function siteSettings() {
+    if (!SETTINGS.site || typeof SETTINGS.site !== "object" || Array.isArray(SETTINGS.site)) SETTINGS.site = {};
+    return SETTINGS.site;
+  }
+
+  // Replace object contents in place and drop keys that are no longer defaults,
+  // so a reset cannot leave stale overrides behind.
+  function replaceObject(target, source) {
+    Object.keys(target).forEach((key) => { delete target[key]; });
+    Object.assign(target, JSON.parse(JSON.stringify(source)));
+  }
+
   function applySiteOverrides() {
-    const base = SETTINGS.site || {};
-    if (base.liveUrl !== undefined && !SETTINGS.liveUrl) SETTINGS.liveUrl = base.liveUrl;
-    if (base.blogEnabled !== undefined && SETTINGS.blogEnabled === undefined) SETTINGS.blogEnabled = base.blogEnabled;
+    const site = siteSettings();
+    if (site.liveUrl === undefined && typeof SETTINGS.liveUrl === "string") site.liveUrl = SETTINGS.liveUrl;
+    if (site.blogEnabled === undefined && typeof SETTINGS.blogEnabled === "boolean") site.blogEnabled = SETTINGS.blogEnabled;
+    delete SETTINGS.liveUrl;
+    delete SETTINGS.blogEnabled;
     const overrides = Api.getSite ? Api.getSite() : null;
     if (!overrides) return;
     if (overrides.name) BRAND.name = overrides.name;
@@ -164,8 +180,8 @@
     if (overrides.logoText) BRAND.logoText = overrides.logoText;
     if (overrides.accent) CONFIG.theme.accent = overrides.accent;
     if (overrides.currency) SETTINGS.currency = overrides.currency;
-    if (overrides.liveUrl !== undefined) SETTINGS.liveUrl = overrides.liveUrl;
-    if (overrides.blogEnabled !== undefined) SETTINGS.blogEnabled = overrides.blogEnabled;
+    if (overrides.liveUrl !== undefined) site.liveUrl = overrides.liveUrl;
+    if (overrides.blogEnabled !== undefined) site.blogEnabled = overrides.blogEnabled;
   }
 
   const TONES = {
@@ -201,7 +217,8 @@
     if (!resource) return "";
     const rows = state.cache[resource.name];
     if (rows === undefined) return "Loading…";
-    const total = state.totals[resource.name] != null ? state.totals[resource.name] : rows.length;
+    const reported = state.totals[resource.name];
+    const total = reported != null && Number.isFinite(Number(reported)) ? Number(reported) : rows.length;
     return total + (total === 1 ? " record" : " records");
   }
 
@@ -281,7 +298,8 @@
       resources: CONFIG.resources,
       viewResources: CONFIG.viewResources,
       cache: state.cache,
-      errors: state.errors
+      errors: state.errors,
+      totals: state.totals
     });
 
     const cards = model.resources.map((resource) => {
@@ -407,10 +425,14 @@
   }
 
   /* ---------- multi-site workspace ---------- */
+  function siteHost(value) {
+    try { return new URL(value).hostname; } catch (_) { return String(value || ""); }
+  }
+
   function sitesHtml() {
     const sites = window.SiteRegistry ? SiteRegistry.list() : [];
     const cards = sites.map((site) => {
-      const host = new URL(site.url).hostname;
+      const host = siteHost(site.url);
       const repo = site.repo ? '<p class="site-repo">' + icon("github", 13) + '<span>' + esc(site.repo) + '</span></p>' : '<p class="site-repo muted">No repository linked yet</p>';
       const providerLabels = { supabase: "Supabase", firebase: "Firebase", "cloudflare-d1": "Cloudflare D1", "custom-rest": "Custom REST API", custom: "Self-hosted / Other" };
       const providerLabel = providerLabels[site.provider] || providerLabels.custom;
@@ -618,7 +640,12 @@
       let left = a[sort.key];
       let right = b[sort.key];
       if (field && (field.type === "number" || field.money)) { left = Number(left) || 0; right = Number(right) || 0; }
-      else if (field && field.type === "date") { left = Date.parse(left) || 0; right = Date.parse(right) || 0; }
+      else if (field && field.type === "date") {
+        const leftDate = AdminFormValues.parseDate(left);
+        const rightDate = AdminFormValues.parseDate(right);
+        left = leftDate ? leftDate.getTime() : 0;
+        right = rightDate ? rightDate.getTime() : 0;
+      }
       else { left = String(left == null ? "" : left).toLowerCase(); right = String(right == null ? "" : right).toLowerCase(); }
       return left < right ? -1 * direction : left > right ? 1 * direction : 0;
     });
@@ -737,9 +764,9 @@
       + '<div class="field"><label class="field-label" for="site-currency">Currency</label>'
       + '<input id="site-currency" name="currency" maxlength="4" value="' + esc(SETTINGS.currency) + '"></div>'
       + '<div class="field"><label class="field-label" for="site-url">Live site URL</label>'
-      + '<input id="site-url" name="liveUrl" type="url" placeholder="https://your-site.com" value="' + esc(SETTINGS.liveUrl || "") + '"></div>'
+      + '<input id="site-url" name="liveUrl" type="url" placeholder="https://your-site.com" value="' + esc(siteSettings().liveUrl || "") + '"></div>'
       + '<div class="field wide"><label class="check"><input type="checkbox" name="blogEnabled"'
-      + (SETTINGS.blogEnabled === false ? "" : " checked") + ">Show blog / explorer on the live site</label></div>"
+      + (siteSettings().blogEnabled === false ? "" : " checked") + ">Show blog / explorer on the live site</label></div>"
       + "</div>"
       + '<div class="panel-actions"><button class="btn primary" type="submit">Save site settings</button>'
       + '<button class="btn" type="button" data-act="reset-site">Reset to defaults</button></div>'
@@ -783,7 +810,7 @@
     const label = '<label class="field-label" for="' + id + '">' + esc(field.label) + "</label>";
     let control;
     if (field.type === "select") {
-      const options = (field.options || []).map((option) =>
+      const options = AdminFormValues.selectOptions(field.options, value).map((option) =>
         '<option value="' + esc(option) + '"' + (String(value) === String(option) ? " selected" : "") + ">" + esc(option) + "</option>"
       ).join("");
       control = '<select id="' + id + '" name="' + esc(field.key) + '"' + (field.required ? " required" : "") + ">"
@@ -795,8 +822,9 @@
         + esc(value == null ? "" : value) + "</textarea>";
     } else {
       const type = field.type === "number" ? "number" : field.type === "date" ? "date" : field.type === "email" ? "email" : "text";
+      const inputValue = field.type === "date" ? AdminFormValues.dateInputValue(value) : value == null ? "" : value;
       const step = field.step ? ' step="' + esc(field.step) + '"' : "";
-      control = '<input id="' + id + '" name="' + esc(field.key) + '" type="' + type + '" value="' + esc(value == null ? "" : value) + '"'
+      control = '<input id="' + id + '" name="' + esc(field.key) + '" type="' + type + '" value="' + esc(inputValue) + '"'
         + step + (field.required ? " required" : "") + ">";
     }
     const wide = field.wide || field.type === "email" || field.type === "textarea" ? ' class="field wide"' : ' class="field"';
@@ -1140,9 +1168,9 @@
     }
     if (act === "reset-site") {
       Api.clearSite();
-      Object.assign(BRAND, DEFAULTS.brand);
-      Object.assign(CONFIG.theme, DEFAULTS.theme);
-      Object.assign(SETTINGS, DEFAULTS.settings);
+      replaceObject(BRAND, DEFAULTS.brand);
+      replaceObject(CONFIG.theme, DEFAULTS.theme);
+      replaceObject(SETTINGS, DEFAULTS.settings);
       applyTheme();
       renderApp();
       toast("Site settings reset", "ok");
@@ -1173,18 +1201,25 @@
   document.addEventListener("submit", (event) => {
     const form = event.target;
     const kind = form.getAttribute("data-form");
+    // A slow save must not run twice when the button is clicked twice.
+    if (form.dataset.submitting === "true") { event.preventDefault(); return; }
+    const submitButton = form.querySelector('button[type="submit"]');
+    const lock = () => { form.dataset.submitting = "true"; if (submitButton) submitButton.disabled = true; };
+    const unlock = () => { delete form.dataset.submitting; if (submitButton) submitButton.disabled = false; };
     if (kind === "login") {
       event.preventDefault();
+      lock();
       const data = readForm(form);
       Api.login(data.email, data.password).then(() => {
         state.authed = true;
         renderApp();
         loadCurrent();
-      }).catch((error) => toast(error.message || "Login failed", "error"));
+      }).catch((error) => { unlock(); toast(error.message || "Login failed", "error"); });
       return;
     }
     if (kind === "resource") {
       event.preventDefault();
+      lock();
       const resource = resByName(form.getAttribute("data-res"));
       const id = form.getAttribute("data-id");
       const data = readForm(form);
@@ -1200,25 +1235,27 @@
         loadResource(resource.name);
       };
       if (id) {
-        Api.update(resource.name, id, payload).then(() => done("Saved")).catch((error) => toast(error.message || "Save failed", "error"));
+        Api.update(resource.name, id, payload).then(() => done("Saved")).catch((error) => { unlock(); toast(error.message || "Save failed", "error"); });
       } else {
-        Api.create(resource.name, payload).then(() => done("Created")).catch((error) => toast(error.message || "Create failed", "error"));
+        Api.create(resource.name, payload).then(() => done("Created")).catch((error) => { unlock(); toast(error.message || "Create failed", "error"); });
       }
       return;
     }
     if (kind === "site-connect") {
       event.preventDefault();
+      lock();
       const data = readForm(form);
       try {
         SiteRegistry.add(data);
         closeModal();
         renderApp();
         toast("Website registered — integration setup is still required", "ok");
-      } catch (error) { toast(error.message || "Could not register website", "error"); }
+      } catch (error) { unlock(); toast(error.message || "Could not register website", "error"); }
       return;
     }
     if (kind === "site") {
       event.preventDefault();
+      lock();
       const data = readForm(form);
       const overrides = {
         name: String(data.name || "").trim() || DEFAULTS.brand.name,

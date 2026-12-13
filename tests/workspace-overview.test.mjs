@@ -59,6 +59,21 @@ test("API mode does not claim the website is connected", () => {
   assert.equal(model.siteUrl, "");
 });
 
+test("overview uses the authoritative server total for a paginated resource", () => {
+  const model = build({ ...base, totals: { pages: "57" } });
+  assert.equal(model.resources[0].count, 57);
+});
+
+test("overview never reports fewer rows than are already loaded", () => {
+  const model = build({ ...base, totals: { pages: 1 } });
+  assert.equal(model.resources[0].count, 2);
+});
+
+test("overview still shows a live URL saved by an older build at the top level", () => {
+  const model = build({ ...base, settings: { demoMode: true, liveUrl: "https://legacy.example" } });
+  assert.equal(model.siteUrl, "https://legacy.example");
+});
+
 test("empty or missing overview configuration produces no resource cards", () => {
   const model = build({ ...base, viewResources: {} });
   assert.deepEqual(Array.from(model.resources), []);

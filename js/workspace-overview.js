@@ -7,6 +7,7 @@
     const resources = Array.isArray(input.resources) ? input.resources : [];
     const cache = input.cache || {};
     const errors = input.errors || {};
+    const totals = input.totals || {};
     const viewResources = input.viewResources || {};
     const available = new Map(resources
       .filter((item) => item && typeof item.name === "string" && item.name.trim())
@@ -20,7 +21,10 @@
     }).map((name) => {
       const definition = available.get(name);
       const hasCache = Array.isArray(cache[name]);
-      const count = hasCache ? cache[name].length : null;
+      const loaded = hasCache ? cache[name].length : 0;
+      const serverTotal = Number(totals[name]);
+      // Server-paginated caches hold one page: prefer the authoritative total.
+      const count = hasCache ? (Number.isFinite(serverTotal) && serverTotal >= loaded ? serverTotal : loaded) : null;
       return {
         name,
         label: definition.label || name,
@@ -35,7 +39,9 @@
     return {
       name: (input.brand && input.brand.name) || "Workspace",
       tagline: (input.brand && input.brand.tagline) || "",
-      siteUrl: typeof site.liveUrl === "string" ? site.liveUrl.trim() : "",
+      siteUrl: typeof site.liveUrl === "string" && site.liveUrl.trim()
+        ? site.liveUrl.trim()
+        : typeof settings.liveUrl === "string" ? settings.liveUrl.trim() : "",
       modeLabel: demo ? "Demo preview" : "API mode",
       connectionTitle: demo ? "Sample data only" : "Connection not verified",
       connectionNote: demo
