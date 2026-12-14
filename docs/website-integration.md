@@ -122,7 +122,7 @@ Do not place real provider credentials in the static preview. The product is not
 
 ## Deployment and provider configuration
 
-See [`deployment-modes.md`](deployment-modes.md) for hosted versus self-hosted deployment, independent dashboard authentication/control-plane provider selection, environment variables and server-only secret boundaries. These configuration contracts do not yet provide a production HTTP runtime or persistent session lifecycle.
+See [`deployment-modes.md`](deployment-modes.md) for hosted versus self-hosted deployment, independent dashboard authentication/control-plane provider selection, environment variables and server-only secret boundaries. The Node runtime (`npm run start`) and persistent PostgreSQL-backed session lifecycle are implemented; live PostgreSQL/TLS deployment verification remains outstanding.
 
 ## Client platform support plan
 

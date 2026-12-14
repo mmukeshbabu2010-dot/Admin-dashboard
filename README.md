@@ -48,15 +48,15 @@ Dashboard control plane (identity, workspaces, site registry, permissions)
 - `server/providers/postgres-control-plane.mjs` and `postgres-identity.mjs`: built-in PostgreSQL workspace/site registry, membership checks, audit events, one-time owner bootstrap, scrypt password hashes and persistent sessions.
 - `security/signed-requests.mjs` and `security/credential-encryption.mjs`: tested HMAC-SHA-256 request-signing/verification and AES-256-GCM encryption primitives. They are not yet connected to production key provisioning or live adapter transport.
 
-## Recent merged work and current PR
+## Merged work and open PRs
 
 - PR #7 — [view-scoped resource loading](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/7) — merged into `main` on 2026-12-06. It includes view-specific loading, explicit reload-all recovery, cache/request invalidation on token changes, persistent reload-pending state, stale-result notification suppression and protection for Settings edits.
 - PR #8 — [universal workspace overview](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/8) — merged into `main` on 2026-12-06. The Overview now renders configured workspace modules rather than assuming every site has orders/revenue.
 - PR #9 — [architecture and roadmap documentation refresh](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/9) — merged into `main`.
 - PR #10 and PR #11 — separate draft security-remediation PRs; unchanged by this backend task.
-- PR #12 — [Build independent deployment and auth provider foundation](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/12) — current draft PR on `foundation/deployment-auth-abstraction`; contains the Node backend runtime implementation; remains draft pending live PostgreSQL/TLS verification and review.
+- PR #12 — [Build independent deployment and auth provider foundation](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/12) — merged into `main` on 2026-12-07 (merge commit `947daa1`); contains the Node backend runtime implementation. Live PostgreSQL/TLS deployment verification remains outstanding.
 
-The current UI remains a prototype. The backend workspace/site registry API now exists on PR #12, but the static UI is not connected to it. Live capability discovery, secure adapter pairing and production transport are not implemented.
+The current UI remains a prototype. The backend workspace/site registry API exists on `main` (PR #12), but the static UI is not connected to it. Live capability discovery, secure adapter pairing and production transport are not implemented.
 
 See `docs/PRODUCT_PLAN.md` for the reviewed baseline, how the pieces work, limitations and ordered roadmap.
 
