@@ -106,11 +106,6 @@
     }
   };
 
-  function totalOrFallback(value, fallback) {
-    const number = Number(value);
-    return Number.isFinite(number) && number >= 0 ? number : fallback;
-  }
-
   const Api = {
     isDemo: function () { return !!(CONFIG.settings && CONFIG.settings.demoMode); },
 
@@ -235,9 +230,9 @@
 
     normalizeList: function (result) {
       if (Array.isArray(result)) return { rows: result, total: result.length };
-      if (result && Array.isArray(result.data)) return { rows: result.data, total: totalOrFallback(result.total, result.data.length) };
-      if (result && Array.isArray(result.items)) return { rows: result.items, total: totalOrFallback(result.total, result.items.length) };
-      if (result && Array.isArray(result.results)) return { rows: result.results, total: totalOrFallback(result.total, result.results.length) };
+      if (result && Array.isArray(result.data)) return { rows: result.data, total: AdminTotals.value(result.total, result.data.length) };
+      if (result && Array.isArray(result.items)) return { rows: result.items, total: AdminTotals.value(result.total, result.items.length) };
+      if (result && Array.isArray(result.results)) return { rows: result.results, total: AdminTotals.value(result.total, result.results.length) };
       return { rows: [], total: 0 };
     }
   };

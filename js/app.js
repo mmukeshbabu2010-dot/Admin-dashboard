@@ -217,8 +217,7 @@
     if (!resource) return "";
     const rows = state.cache[resource.name];
     if (rows === undefined) return "Loading…";
-    const reported = state.totals[resource.name];
-    const total = reported != null && Number.isFinite(Number(reported)) ? Number(reported) : rows.length;
+    const total = Math.max(rows.length, AdminTotals.value(state.totals[resource.name], rows.length));
     return total + (total === 1 ? " record" : " records");
   }
 
@@ -666,8 +665,8 @@
   function tableHtml(resource) {
     const all = sortedRows(resource);
     const loadedTotal = all.length;
-    const serverTotal = Number(state.totals[resource.name]);
-    const total = isFinite(serverTotal) && serverTotal >= loadedTotal ? serverTotal : loadedTotal;
+    const reported = AdminTotals.value(state.totals[resource.name], loadedTotal);
+    const total = Math.max(reported, loadedTotal);
     const perPage = state.perPage;
     const pages = Math.max(1, Math.ceil(total / perPage));
     if (state.page > pages) state.page = pages;

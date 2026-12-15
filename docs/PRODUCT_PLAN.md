@@ -3,8 +3,8 @@
 > Canonical source of truth for the product, architecture, current implementation, known gaps and next work. Verify live GitHub state before relying on branch/PR notes.
 
 **Repository:** `mmukeshbabu2010-dot/Admin-dashboard`
-**Reviewed snapshot:** 2026-12-14
-**Code baseline:** merged `main` at `105f67eed4de` (after PR #12, merge commit `947daa1`). Current UI review fixes are on `anti-check` at `b32fc62`.
+**Reviewed snapshot:** 2026-12-15
+**Code baseline:** merged `main` at `105f67eed4de` (after PR #12, merge commit `947daa1`). Current UI review fixes are on `anti-check`.
 **Product status:** working prototype and server-side foundation; **not production-ready**.
 
 ## 1. Product vision
@@ -262,10 +262,10 @@ For merged `main` at `105f67eed4de` (2026-12-07 backend merge):
 - `npm run check`: **26 syntax checks passed**.
 - GitHub Actions passed on Node 20 and 22 after the PR #12 merge.
 
-For `anti-check` at `b32fc62` (2026-12-14 UI review fixes):
+For the current `anti-check` head (2026-12-15):
 
-- `node --test tests/*.mjs`: **171 passed, 0 failed**.
-- `npm run check`: **27 syntax checks passed**.
+- `node --test tests/*.mjs`: **176 passed, 0 failed**.
+- `npm run check`: **28 syntax checks passed**.
 - A browser regression pass covered Overview, Settings save/reset, record editing, pagination, search, website registration/removal, mobile/desktop layout and console/network errors. It ran against the local demo in AntiGem's built-in browser, not a production deployment.
 
 Historical snapshots (pre-merge, 2026-12-06/07) recorded 86 tests and 17 syntax checks for the PR #7/#8 baseline, 109 tests and 21 checks for an earlier foundation snapshot, and 60 focused backend tests with 14 targeted checks. These are superseded by the merged results above.

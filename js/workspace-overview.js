@@ -22,9 +22,10 @@
       const definition = available.get(name);
       const hasCache = Array.isArray(cache[name]);
       const loaded = hasCache ? cache[name].length : 0;
-      const serverTotal = Number(totals[name]);
-      // Server-paginated caches hold one page: prefer the authoritative total.
-      const count = hasCache ? (Number.isFinite(serverTotal) && serverTotal >= loaded ? serverTotal : loaded) : null;
+      // Server-paginated caches hold one page: prefer a valid total that covers
+      // the loaded page, otherwise show at least the rows already loaded.
+      const reported = AdminTotals.value(totals[name], loaded);
+      const count = hasCache ? Math.max(reported, loaded) : null;
       return {
         name,
         label: definition.label || name,
