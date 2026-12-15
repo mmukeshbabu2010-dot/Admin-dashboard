@@ -4,7 +4,10 @@ import vm from "node:vm";
 import fs from "node:fs";
 
 const source = fs.readFileSync(new URL("../js/workspace-overview.js", import.meta.url), "utf8");
+const totalsSource = fs.readFileSync(new URL("../js/total-value.js", import.meta.url), "utf8");
 const context = { window: {} };
+vm.runInNewContext(totalsSource, context);
+context.AdminTotals = context.window.AdminTotals;
 vm.runInNewContext(source, context);
 const build = context.window.AdminWorkspaceOverview.build;
 
@@ -57,6 +60,33 @@ test("API mode does not claim the website is connected", () => {
   assert.equal(model.modeLabel, "API mode");
   assert.equal(model.connectionTitle, "Connection not verified");
   assert.equal(model.siteUrl, "");
+});
+
+test("overview uses the authoritative server total for a paginated resource", () => {
+  const model = build({ ...base, totals: { pages: "57" } });
+  assert.equal(model.resources[0].count, 57);
+});
+
+test("overview ignores empty, null and negative server totals", () => {
+  for (const total of ["", "   ", null, -5]) {
+    const model = build({ ...base, totals: { pages: total } });
+    assert.equal(model.resources[0].count, 2);
+  }
+});
+
+test("overview never reports fewer rows than are already loaded", () => {
+  const model = build({ ...base, totals: { pages: 1 } });
+  assert.equal(model.resources[0].count, 2);
+});
+
+test("overview still shows a live URL saved by an older build at the top level", () => {
+  const model = build({ ...base, settings: { demoMode: true, liveUrl: "https://legacy.example" } });
+  assert.equal(model.siteUrl, "https://legacy.example");
+});
+
+test("overview keeps loaded rows when the server reports zero", () => {
+  const model = build({ ...base, totals: { pages: 0 } });
+  assert.equal(model.resources[0].count, 2);
 });
 
 test("empty or missing overview configuration produces no resource cards", () => {

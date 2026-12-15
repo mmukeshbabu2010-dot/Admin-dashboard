@@ -3,8 +3,8 @@
 > Canonical source of truth for the product, architecture, current implementation, known gaps and next work. Verify live GitHub state before relying on branch/PR notes.
 
 **Repository:** `mmukeshbabu2010-dot/Admin-dashboard`
-**Reviewed snapshot:** 2026-12-06
-**Code baseline for this documentation branch:** merged `main` after PR #7 and PR #8, commit `a798d21a2bbacd18538f0e5f2b678890b41260f9`
+**Reviewed snapshot:** 2026-12-15
+**Code baseline:** merged `main` at `105f67eed4de` (after PR #12, merge commit `947daa1`). Current UI review fixes are on `anti-check`.
 **Product status:** working prototype and server-side foundation; **not production-ready**.
 
 ## 1. Product vision
@@ -127,9 +127,9 @@ The Edge Function's current capability/health response explicitly says the adapt
 
 These primitives are independently tested. The production key lifecycle, persistent encrypted key storage, durable replay-store implementation/deployment and dashboard-side outbound signer are **not** integrated. No real site adapter is paired by this repository today.
 
-### 3.8 Independent backend runtime foundation (feature branch)
+### 3.8 Independent backend runtime foundation (merged via PR #12)
 
-The `foundation/deployment-auth-abstraction` branch now adds:
+PR #12 (merge commit `947daa1`) added:
 
 - `server/config.mjs`: server-only validation for hosted/self-hosted mode, exact origin allowlists, session-secret strength, provider selection, owner PostgreSQL URL/TLS/pool settings and one-time bootstrap token requirements.
 - `server/index.mjs` and `server/runtime.mjs`: Node HTTP bootstrap, server-only provider loading, startup health check and migrations, safe JSON/Origin handling, graceful pool shutdown and non-sensitive health responses.
@@ -146,7 +146,7 @@ Focused automated tests cover the configuration, PostgreSQL adapter, identity pr
 
 - The static dashboard UI is not yet wired to the new authenticated API; the existing browser demo/token path is not a production session.
 - Live owner-managed PostgreSQL connectivity and remote TLS are not yet proven. Runtime wiring and migrations exist, but a real PostgreSQL integration, deployment-level TLS verification and backup/restore runbook remain outstanding.
-- Browser UI integration for the persistent authenticated workspace/site registry; backend routes and membership checks exist on the feature branch.
+- Browser UI integration for the persistent authenticated workspace/site registry; backend routes and membership checks exist on `main` (PR #12, `947daa1`).
 - Live provider connection wizard, adapter installation onboarding and connection health.
 - Production per-site key provisioning, installation identity, proof-of-possession, encrypted key storage, activation and key rotation/revocation.
 - Durable shared replay nonce storage deployed and tested.
@@ -256,18 +256,21 @@ A production pilot is not acceptable until all of these are demonstrated:
 
 ## 7. Validation snapshot
 
-For merged `main` after PR #7 and PR #8 (2026-12-06):
+For merged `main` at `105f67eed4de` (2026-12-07 backend merge):
 
-- `node --test tests/*.mjs`: **86 passed, 0 failed**.
-- Direct `node --check` syntax checks: **17 passed** (including the view-load, resource-state, reload-state and workspace-overview helpers).
-- `git diff --check`: clean for the reviewed merged feature changes.
-- `npm` was unavailable in the remote environment, so `npm test` and `npm run check` were not invoked as npm commands; the equivalent Node test and syntax commands were run directly.
-- No browser/device, Mobile Agent Testers, live Supabase, live provider or production deployment tests were performed. Mobile Agent Testers documentation was checked; its web workflow requires a configured compatible model credential, which was not available in this run.
+- `node --test tests/*.mjs`: **156 passed, 0 failed**.
+- `npm run check`: **26 syntax checks passed**.
+- GitHub Actions passed on Node 20 and 22 after the PR #12 merge.
 
+For the current `anti-check` head (2026-12-15):
 
-Historical validation for the earlier `foundation/deployment-auth-abstraction` snapshot (2026-12-07): **109 tests passed** and 21 package syntax commands passed.
+- `node --test tests/*.mjs`: **176 passed, 0 failed**.
+- `npm run check`: **28 syntax checks passed**.
+- A browser regression pass covered Overview, Settings save/reset, record editing, pagination, search, website registration/removal, mobile/desktop layout and console/network errors. It ran against the local demo in AntiGem's built-in browser, not a production deployment.
 
-For the current backend-runtime implementation (2026-12-07), **60 focused tests passed, 0 failed** across server config, PostgreSQL adapter, control-plane, identity/session, HTTP runtime, provider contracts and the existing Supabase migration regression. **14 targeted `node --check` commands passed.** These checks ran in the isolated Node 24.22.1 workbench with fake/injected database providers. The full repository suite, `npm install`, `npm run start`, live PostgreSQL/TLS, browser/device and production deployment were not run.
+Historical snapshots (pre-merge, 2026-12-06/07) recorded 86 tests and 17 syntax checks for the PR #7/#8 baseline, 109 tests and 21 checks for an earlier foundation snapshot, and 60 focused backend tests with 14 targeted checks. These are superseded by the merged results above.
+
+No live PostgreSQL, remote TLS, backup/restore, real provider, cross-tenant or production deployment tests have been performed.
 
 ## 8. Engineering and documentation workflow
 
@@ -280,18 +283,15 @@ For the current backend-runtime implementation (2026-12-07), **60 focused tests 
 7. Keep docs explicit about `implemented`, `pending PR`, `design only`, `not deployed` and `not tested`.
 8. Do not merge, deploy, connect real customer sites or perform destructive actions without explicit owner approval.
 
-## 9. Current PR handoff (2026-12-07)
+## 9. PR handoff (as of 2026-12-07)
 
 - PR #7: [Improve view-scoped dashboard data loading](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/7) — merged.
 - PR #8: [Build a universal workspace overview](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/8) — merged.
 - PR #9: [Refresh architecture, implementation status and roadmap docs](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/9) — merged.
 - PR #10 and PR #11 — open draft security-remediation work; do not modify as part of the backend runtime branch.
-- PR #12: [Build independent deployment and auth provider foundation](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/12) — open draft, base `main`, head `foundation/deployment-auth-abstraction`. This branch contains the runtime implementation; do not merge until reviewed and the backend exit gate is satisfied.
+- PR #12: [Build independent deployment and auth provider foundation](https://github.com/mmukeshbabu2010-dot/Admin-dashboard/pull/12) — merged into `main` on 2026-12-07 (merge commit `947daa1`); contains the Node backend runtime. Live PostgreSQL/TLS verification and the backend exit gate remain outstanding.
 
 **Decision log:** standalone product; BYOB per website; no automatic universal compatibility; separate dashboard identity/control plane; capability-driven UI; server-only secrets; no live writes until security exit criteria pass; clean, accessible, responsive SaaS UI.
-
-
-For the current backend-runtime work on `foundation/deployment-auth-abstraction` (2026-12-07), **60 focused tests passed, 0 failed** across server config, PostgreSQL provider, PostgreSQL control-plane, PostgreSQL identity and HTTP runtime tests. These were run in the isolated Node 24.22.1 workbench with injected fake database providers. The full repository suite, npm install/start, live PostgreSQL/TLS, browser/device and production deployment were not run in this validation pass.
 
 ## Client platform strategy and roadmap
 

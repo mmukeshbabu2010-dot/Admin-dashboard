@@ -1,11 +1,11 @@
 # Security Model — Standalone Dashboard and Per-Site Adapters
 
-**Status:** security building blocks exist, but the end-to-end control plane and live adapter transport are not implemented. This document describes both the current code and the production boundary still required.
+**Status:** the dashboard identity/workspace control plane and security primitives exist, but adapter pairing/key lifecycle and live adapter transport are not implemented. This document describes both the current code and the production boundary still required.
 
 ## 1. Trust boundaries
 
 - **Dashboard browser:** untrusted. It renders data and calls the dashboard API. It must not hold provider-admin credentials, adapter HMAC keys, KEKs or service-role keys.
-- **Dashboard control plane:** authenticates dashboard users, resolves workspace/site membership, stores pairing state and signs requests server-side. The optional Supabase reference is not connected to the static UI.
+- **Dashboard control plane:** authenticates dashboard users and resolves workspace/site membership today; pairing-state storage and server-side request signing are planned. The optional Supabase reference is not connected to the static UI.
 - **Website adapter:** trusted server component installed by the website owner. It verifies the dashboard request, binds it to its configured site, resolves the actor, checks the exact operation permission and calls the site's provider.
 - **Website provider:** the owner's existing Supabase, Firebase, Cloudflare or custom service. Provider credentials remain in that owner's server-side secret store.
 - **Audit/replay storage:** trusted server-side durable services. Replay nonce consumption must be atomic and shared across adapter instances.

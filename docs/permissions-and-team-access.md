@@ -30,7 +30,7 @@ Supported delegated actions include read, create, update, delete, publish, unpub
 - Capabilities advertised by a connected website adapter are not permission grants.
 - Custom roles/presets are saved policy templates, not a substitute for checking the effective policy on each request.
 
-## Implementation status on `foundation/deployment-auth-abstraction`
+## Implementation status (merged via PR #12, 2026-12-07)
 
 - Added a versioned permission-policy validator and authorization evaluator.
 - Added migration columns for workspace and site membership permissions and suspension state.

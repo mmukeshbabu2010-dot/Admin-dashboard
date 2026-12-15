@@ -230,9 +230,9 @@
 
     normalizeList: function (result) {
       if (Array.isArray(result)) return { rows: result, total: result.length };
-      if (result && Array.isArray(result.data)) return { rows: result.data, total: result.total == null ? result.data.length : result.total };
-      if (result && Array.isArray(result.items)) return { rows: result.items, total: result.total == null ? result.items.length : result.total };
-      if (result && Array.isArray(result.results)) return { rows: result.results, total: result.total == null ? result.results.length : result.total };
+      if (result && Array.isArray(result.data)) return { rows: result.data, total: AdminTotals.value(result.total, result.data.length) };
+      if (result && Array.isArray(result.items)) return { rows: result.items, total: AdminTotals.value(result.total, result.items.length) };
+      if (result && Array.isArray(result.results)) return { rows: result.results, total: AdminTotals.value(result.total, result.results.length) };
       return { rows: [], total: 0 };
     }
   };
